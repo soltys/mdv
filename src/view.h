@@ -25,6 +25,7 @@ typedef struct Frag {
     uint32_t url, url_len;
     uint32_t href, href_len;  /* image inside a link: the link's target */
     Image *img;
+    struct MathBox *math;     /* a typeset formula (ST_MATH): drawn instead of the text */
 } Frag;
 
 typedef struct Para {
@@ -112,6 +113,10 @@ typedef struct View {
     bool scrollbar_drag;
     float scrollbar_grab;     /* mouse y minus thumb top, while dragging */
     bool exporting;           /* drawing for F12: no scroll bar */
+    /* Typeset formulas by (source, style, size); frags point into it.
+     * Entries no layout used are dropped when a new layout starts. */
+    struct ViewMath *math;
+    int math_count, math_cap;
 } View;
 
 void view_init(View *v, TTF_TextEngine *engine, const Theme *theme);

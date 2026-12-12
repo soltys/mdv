@@ -752,7 +752,7 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
     if (doc->span_count > in->span_first) {
         Span *last = &doc->spans[doc->span_count - 1];
         if (last->style == style && last->color == color && last->url == url && last->url_len == url_len &&
-            last->start + last->len == start && !(style & ST_IMAGE)) {
+            last->start + last->len == start && !(style & (ST_IMAGE | ST_MATH))) {
             last->len += len;
             return;
         }
@@ -1208,23 +1208,11 @@ static void emit_reparsed(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint3
     ts_tree_delete(tree);
 }
 
-typedef struct MathSink {
-    Inl *in;
-    uint16_t style;
-    uint32_t url, url_len;
-} MathSink;
-
-static void math_sink(void *ud, const char *s, size_t n, uint16_t style)
-{
-    MathSink *m = ud;
-    if (n == 1 && s[0] == '\n') emit_break(m->in, m->style, m->url, m->url_len);
-    else emit(m->in, s, n, (uint16_t)(m->style | style | ST_MATH), m->url, m->url_len);
-}
-
-/* $x$, $$x$$: LaTeX math as text (math.c). A $...$ that GitHub would not
- * take as math ("$env:PATH and $x", "costs $5 and $10") is text: its first
- * "$" is literal and the rest is parsed again, so a later "$" can still
- * start math. */
+/* $x$, $$x$$: the formula's source, delimiters included, as one ST_MATH
+ * span; the view typesets it (math.c), copying it gives the LaTeX back.
+ * A $...$ that GitHub would not take as math ("$env:PATH and $x",
+ * "costs $5 and $10") is text: its first "$" is literal and the rest is
+ * parsed again, so a later "$" can still start math. */
 static void emit_math(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)
 {
     uint32_t s, e;
@@ -1237,8 +1225,14 @@ static void emit_math(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
         emit_reparsed(in, s + (d ? d : 1), e, style, url, url_len);
         return;
     }
-    MathSink sink = {in, style, url, url_len};
-    math_render(in->raw + s + d, e - s - 2 * d, display, math_sink, &sink);
+    if (in->want_break) {
+        in->want_break = false;
+        if (in->len > 0 && in->buf[in->len - 1] != '\n') emit_break(in, 0, 0, 0);
+    }
+    /* Copied as is: line breaks end % comments. */
+    const uint32_t start = (uint32_t)in->len;
+    out_append(in, in->raw + s, e - s);
+    push_span(in, start, e - s, (uint16_t)(style | ST_MATH), url, url_len);
 }
 
 static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)

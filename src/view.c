@@ -4,6 +4,7 @@
 #include "text.h"
 #include "emoji.h"
 #include "fonts.h"
+#include "math.h"
 
 #define BODY_PX       16.0f
 #define MAX_WIDTH     920.0f
@@ -79,12 +80,14 @@ typedef struct Tok {
     uint32_t url, url_len;
     uint32_t href, href_len;  /* image inside a link: the link's target */
     Image *img;
+    struct MathBox *math;     /* TOK_MATH */
+    float math_h, math_d;     /* TOK_MATH: the formula's height and depth */
     float w, h, ascent, lineskip; /* w includes pad_l / pad_r */
     float pad_l, pad_r;       /* inline code: room for its background */
     bool joined;              /* second half of a word broken to fit the line */
 } Tok;
 
-enum { TOK_WORD, TOK_SPACE, TOK_NEWLINE, TOK_IMAGE };
+enum { TOK_WORD, TOK_SPACE, TOK_NEWLINE, TOK_IMAGE, TOK_MATH };
 
 static Tok *toks;
 static int tok_count, tok_cap;
@@ -168,6 +171,53 @@ static void measure(Tok *t, const char *text)
     t->h = t->lineskip;
 }
 
+/* ------------------------------------------------------------- math -- */
+
+typedef struct ViewMath {
+    uint64_t hash;
+    uint32_t len;
+    float px;
+    bool display, used;
+    MathBox *box;
+} ViewMath;
+
+/* The typeset formula for src[0, n) at px, made once per view. */
+static MathBox *view_math(View *v, const char *src, uint32_t n, bool display, float px)
+{
+    const uint64_t h = hash_bytes(src, n);
+    for (int i = 0; i < v->math_count; ++i) {
+        ViewMath *m = &v->math[i];
+        if (m->hash == h && m->len == n && m->px == px && m->display == display) {
+            m->used = true;
+            return m->box;
+        }
+    }
+    MathBox *box = math_layout(src, n, display, px);
+    if (!box) return NULL;
+    if (v->math_count == v->math_cap) {
+        int cap = v->math_cap ? v->math_cap * 2 : 64;
+        ViewMath *m = SDL_realloc(v->math, sizeof(ViewMath) * (size_t)cap);
+        if (!m) { math_free(box); return NULL; }
+        v->math = m;
+        v->math_cap = cap;
+    }
+    v->math[v->math_count++] = (ViewMath){h, n, px, display, true, box};
+    return box;
+}
+
+/* No frag points at a formula now: keep the ones the last layout used. */
+static void math_collect(View *v, bool all)
+{
+    int k = 0;
+    for (int i = 0; i < v->math_count; ++i) {
+        ViewMath m = v->math[i];
+        if (all || !m.used) { math_free(m.box); continue; }
+        m.used = false;
+        v->math[k++] = m;
+    }
+    v->math_count = k;
+}
+
 /* Splits a styled segment [a, b) into tokens. */
 static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Span *sp,
                      const TextStyle *ts, const char *doc_path)
@@ -189,6 +239,31 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
     base.href = sp ? sp->href : 0;
     base.href_len = sp ? sp->href_len : 0;
 
+    if ((style & ST_MATH) && sp && b > a) {
+        /* The whole $..$ / $$..$$ is one box; "$$" means display style. */
+        uint32_t d = 0;
+        while (a + d < b && text[a + d] == '$') d++;
+        const uint32_t inner = b - a > 2 * d ? b - a - 2 * d : 0;
+        MathBox *box = view_math(v, text + a + d, inner, d >= 2, ts->px);
+        if (box) {
+            Tok t = base;
+            t.kind = TOK_MATH;
+            t.start = a;
+            t.len = b - a;
+            t.font = fonts_doc(fonts_body_face(ts->face, v->serif && !ts->sans), ts->px);
+            t.math = box;
+            float w, h, dd;
+            math_box_size(box, &w, &h, &dd);
+            t.w = SDL_ceilf(w);
+            t.math_h = h;
+            t.math_d = dd;
+            t.ascent = (float)TTF_GetFontAscent(t.font);
+            t.lineskip = (float)TTF_GetFontLineSkip(t.font);
+            t.h = t.lineskip;
+            push_tok(&t);
+            return;
+        }
+    }
     if ((style & ST_IMAGE) && sp && sp->url_len) {
         Image *img = images_get(doc_path, document_str(v->doc, sp->url), sp->url_len);
         if (img->state == IMAGE_READY) {
@@ -436,7 +511,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
             end++;
         }
         /* Metrics of the line. */
-        float asc = 0, skip = 0;
+        float asc = 0, skip = 0, math_h = 0, math_d = 0;
         for (int k = line_start; k < end; ++k) {
             if (toks[k].kind == TOK_IMAGE) {
                 asc = SDL_max(asc, toks[k].h);
@@ -444,6 +519,10 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
             } else {
                 asc = SDL_max(asc, toks[k].ascent);
                 skip = SDL_max(skip, toks[k].lineskip);
+            }
+            if (toks[k].kind == TOK_MATH) {
+                math_h = SDL_max(math_h, toks[k].math_h);
+                math_d = SDL_max(math_d, toks[k].math_d);
             }
         }
         if (skip == 0) { /* empty line */
@@ -455,6 +534,14 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
         for (int k = line_start; k < end; ++k) if (toks[k].kind == TOK_IMAGE) has_image = true;
         float line_h = has_image ? skip : SDL_roundf(skip * ts->line_factor);
         float base = has_image ? asc : SDL_roundf((line_h - skip) * 0.5f + asc);
+        if (math_h > 0 || math_d > 0) {
+            /* Tall formulas (fractions, sums) open the line up. */
+            const float gap = SDL_roundf(ts->px * 0.15f);
+            const float top = SDL_ceilf(math_h + gap - base);
+            if (top > 0) { base += top; line_h += top; }
+            const float bottom = SDL_ceilf(math_d + gap - (line_h - base));
+            if (bottom > 0) line_h += bottom;
+        }
 
         /* Place fragments. */
         x = 0;
@@ -463,9 +550,9 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
         for (int k = line_start; k < end; ++k) {
             Tok *t = &toks[k];
             if (out) {
-                float ty = y + base - (t->kind == TOK_IMAGE ? t->h : t->ascent);
+                float ty = y + base - (t->kind == TOK_IMAGE ? t->h : t->kind == TOK_MATH ? t->math_h : t->ascent);
                 SDL_Color c = tok_color(v, t, ts);
-                bool mergeable = cur && t->kind != TOK_IMAGE && !cur->img &&
+                bool mergeable = cur && t->kind != TOK_IMAGE && t->kind != TOK_MATH && !cur->img && !cur->math &&
                                  t->pad_l == 0 && cur->pad_r == 0 && !t->joined &&
                                  cur->font == t->font && cur->style == t->style &&
                                  cur->url == t->url && cur->str + cur->len == text_off + t->start &&
@@ -483,7 +570,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
                     f.pad_l = t->pad_l;
                     f.pad_r = t->pad_r;
                     f.joined = t->joined;
-                    f.h = t->kind == TOK_IMAGE ? t->h : t->lineskip;
+                    f.h = t->kind == TOK_IMAGE ? t->h : t->kind == TOK_MATH ? t->math_h + t->math_d : t->lineskip;
                     f.str = text_off + t->start;
                     f.len = t->len;
                     f.font = t->font;
@@ -494,6 +581,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
                     f.href = t->href;
                     f.href_len = t->href_len;
                     f.img = t->kind == TOK_IMAGE ? t->img : NULL;
+                    f.math = t->kind == TOK_MATH ? t->math : NULL;
                     f.item = layout_item_index;
                     push_frag(v, &f);
                     cur = &v->frags[v->frag_count - 1];
@@ -513,7 +601,7 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
             for (int k = line_first_frag; k < v->frag_count; ++k) {
                 Frag *f = &v->frags[k];
                 f->x += shift;
-                if (f->img || f->len == 0) continue;
+                if (f->img || f->math || f->len == 0) continue;
                 const float real = (float)text_width(f->font, v->doc->strings + f->str, f->len) +
                                    f->pad_l + f->pad_r;
                 shift += real - f->w;
@@ -827,6 +915,7 @@ static void destroy_texts(View *v)
         if (v->frags[i].text) TTF_DestroyText(v->frags[i].text);
     }
     v->frag_count = 0;
+    math_collect(v, false);
 }
 
 static void free_items(View *v)
@@ -917,6 +1006,10 @@ void view_destroy(View *v)
     width_cache = NULL;
     width_cap = width_count = 0;
     free_items(v);
+    math_collect(v, true);
+    SDL_free(v->math);
+    v->math = NULL;
+    v->math_cap = 0;
     SDL_free(v->frags);
     v->frags = NULL;
     SDL_free(v->hl);
@@ -1140,6 +1233,12 @@ static void draw_para(View *v, SDL_Renderer *r, const Para *p, float ox, float o
         if (f->img && f->img->state == IMAGE_READY) {
             SDL_FRect dst = {x, y, f->w, f->h};
             SDL_RenderTexture(r, f->img->texture, NULL, &dst);
+            continue;
+        }
+        if (f->math) {
+            float asc = 0;
+            math_box_size(f->math, NULL, &asc, NULL);
+            math_draw(f->math, v->engine, r, SDL_roundf(x), SDL_roundf(y + asc), f->color);
             continue;
         }
         if (f->style & ST_KBD) {
@@ -1910,7 +2009,7 @@ static bool hit(View *v, float x, float y, SelPos *out)
     if (best < 0) return false;
     const Frag *f = &v->frags[best];
     out->frag = best;
-    if (dx <= f->ax || f->img) out->off = (dx > f->ax + f->w * 0.5f && f->img) ? f->len : 0;
+    if (dx <= f->ax || f->img || f->math) out->off = (dx > f->ax + f->w * 0.5f && (f->img || f->math)) ? f->len : 0;
     else if (dx >= f->ax + f->w) out->off = f->len;
     else {
         size_t bytes = 0;
@@ -1966,7 +2065,7 @@ static void sel_range(const View *v, SelPos *a, SelPos *b)
 static float measure_prefix(const Frag *f, const char *str, uint32_t off)
 {
     if (off == 0) return 0;
-    if (off >= f->len || f->img) return f->w;
+    if (off >= f->len || f->img || f->math) return f->w;
     int w = 0, h = 0;
     TTF_GetStringSize(f->font, str, off, &w, &h);
     return f->pad_l + (float)w;

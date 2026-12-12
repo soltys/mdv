@@ -253,8 +253,11 @@ unsaved changes are never dropped silently.
   JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, XML, Bicep,
   Razor, HTML, CSS, Markdown and Gherkin, in Catppuccin colours (Latte
   light, Mocha dark)
-* LaTeX math (`$x_1$`, `$$...$$`, ` ```math `) drawn as text, with GitHub's
-  rules for which `$` starts math; `[[_TOC_]]` tables of contents
+* LaTeX math (`$x_1$`, `$$...$$`, ` ```math `) typeset like TeX: real
+  fractions, roots, nested scripts, limits, stretchy brackets, accents,
+  matrices, cases and aligned rows, using the OpenType MATH table of the
+  embedded Noto Sans Math (no extra font, no extra library: HarfBuzz reads
+  it); GitHub's rules for which `$` starts math; `[[_TOC_]]` tables of contents
 * Light/dark theme following Windows
 * Text is drawn without hinting (the fonts' own shapes and spacing, smooth
   anti-aliasing); code and the editor use full hinting so columns line up.

@@ -284,10 +284,38 @@ $$
 \sum_{i=1}^{n} i = \frac{n(n+1)}{2}
 ```
 
-mdv draws math as text, not as a typeset formula: Greek letters and symbols
-become their Unicode characters, variables are italic, `x_1` and `x^2` are
-written lower and higher, `\frac{a}{b}` is `a/b` (with parentheses when
-needed) and `\sqrt{x}` is `√x`. Commands it does not know stay as written.
+Formulas are typeset the way TeX does it, with the sizes and gaps of the
+OpenType MATH table of Noto Sans Math:
+
+$$
+x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a} \qquad
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \qquad
+\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e
+$$
+
+Matrices, cases and aligned rows:
+
+$$
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{-1}
+= \frac{1}{ad - bc} \begin{bmatrix} d & -b \\ -c & a \end{bmatrix}
+\qquad
+|x| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}
+$$
+
+```math
+\begin{aligned}
+(a + b)^2 &= a^2 + 2ab + b^2 \\
+&\le 2\left(a^2 + b^2\right)
+\end{aligned}
+```
+
+Also there: `\binom`, `\sqrt[n]`, `\left( \middle| \right)`, `\big` to
+`\Bigg`, accents (`\hat`, `\vec`, `\widehat`, `\overline`), `\overbrace` /
+`\underbrace` with labels, `\overset` / `\underset`, primes, `\not`,
+`\boxed`, `\text{..}`, `\operatorname`, `\mathbb`, `\mathcal`, `\mathfrak`,
+`\mathbf`, `\mathsf`, `\mathtt`, spaces (`\,` `\quad` `\hspace`), `\displaystyle`
+and friends. Commands mdv does not know are shown as written. Selecting and
+copying a formula copies its LaTeX.
 
 GitHub's rule decides what is math: no space right after the opening `$` or
 before the closing one, and no digit right after the closing `$`. So

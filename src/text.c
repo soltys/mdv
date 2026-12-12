@@ -621,3 +621,153 @@ bool mdv_text_draw(TTF_Text *text, float x, float y)
     }
     return true;
 }
+
+/* ------------------------------------------------- glyphs by index -- */
+
+struct MdvGlyphFont {
+    const void *data;
+    size_t size;
+    float px;
+    FT_Face face;   /* opened on the first glyph */
+    bool failed;
+};
+
+static FT_Library glyph_ft;          /* main thread; for glyph fonts only */
+static MdvGlyphFont **glyph_fonts;
+static int glyph_font_count, glyph_font_cap;
+
+MdvGlyphFont *mdv_glyph_font(const void *data, size_t size, float px)
+{
+    if (!data || px <= 0) return NULL;
+    for (int i = 0; i < glyph_font_count; ++i) {
+        MdvGlyphFont *f = glyph_fonts[i];
+        if (f->data == data && f->px == px) return f;
+    }
+    if (glyph_font_count == glyph_font_cap) {
+        int n = glyph_font_cap ? glyph_font_cap * 2 : 16;
+        MdvGlyphFont **p = (MdvGlyphFont **)SDL_realloc(glyph_fonts, (size_t)n * sizeof(*p));
+        if (!p) return NULL;
+        glyph_fonts = p;
+        glyph_font_cap = n;
+    }
+    MdvGlyphFont *f = (MdvGlyphFont *)SDL_calloc(1, sizeof(*f));
+    if (!f) return NULL;
+    f->data = data;
+    f->size = size;
+    f->px = px;
+    glyph_fonts[glyph_font_count++] = f;
+    return f;
+}
+
+static FT_Face glyph_face(MdvGlyphFont *f)
+{
+    if (f->face || f->failed) return f->face;
+    if (!glyph_ft) {
+        if (FT_Init_FreeType(&glyph_ft)) { glyph_ft = NULL; f->failed = true; return NULL; }
+        FT_Library_SetLcdFilter(glyph_ft, FT_LCD_FILTER_DEFAULT);
+    }
+    TSTAT_T0(t_face);
+    TSTAT_INC(faces);
+    if (FT_New_Memory_Face(glyph_ft, (const FT_Byte *)f->data, (FT_Long)f->size, 0, &f->face) ||
+        FT_Set_Char_Size(f->face, 0, (FT_F26Dot6)SDL_roundf(f->px * 64), 72, 72)) {
+        if (f->face) FT_Done_Face(f->face);
+        f->face = NULL;
+        f->failed = true;
+    }
+    TSTAT_ADD(face_open, t_face);
+    return f->face;
+}
+
+/* A glyph of a glyph font; dx / dy place the image from the pen position. */
+static Glyph *get_index_glyph(Engine *e, MdvGlyphFont *f, Uint32 index, bool lcd)
+{
+    TTF_Font *key = (TTF_Font *)(void *)f; /* never a real font: no clash */
+    Glyph *g = table_find(e, key, index, lcd);
+    if (g) return g;
+    FT_Face face = glyph_face(f);
+    if (!face) return NULL;
+    TSTAT_T0(t_raster);
+    if (FT_Load_Glyph(face, index, FT_LOAD_DEFAULT | FT_LOAD_NO_HINTING)) return NULL;
+    FT_GlyphSlot slot = face->glyph;
+    if (slot->format != FT_GLYPH_FORMAT_OUTLINE) return NULL;
+    if (FT_Render_Glyph(slot, lcd ? FT_RENDER_MODE_LCD : FT_RENDER_MODE_NORMAL)) return NULL;
+    TSTAT_ADD(raster, t_raster);
+    g = (Glyph *)SDL_calloc(1, sizeof(*g));
+    if (!g) return NULL;
+    g->font = key;
+    g->index = index;
+    g->lcd = lcd;
+    g->kind = lcd ? GLYPH_LCD : GLYPH_ALPHA;
+    g->dx = slot->bitmap_left;
+    g->dy = -slot->bitmap_top;
+    const FT_Bitmap *bm = &slot->bitmap;
+    const int w = lcd ? (int)bm->width / 3 : (int)bm->width, h = (int)bm->rows;
+    bool ok;
+    if (w <= 0 || h <= 0 || !bm->buffer) {
+        ok = place(e, g, 0, 0, NULL, 0);
+    } else {
+        Uint32 *px = (Uint32 *)SDL_malloc((size_t)w * (size_t)h * 4);
+        ok = px != NULL;
+        for (int y = 0; ok && y < h; ++y) {
+            const Uint8 *s = bm->buffer + (ptrdiff_t)y * bm->pitch;
+            Uint32 *d = px + (size_t)y * (size_t)w;
+            for (int x = 0; x < w; ++x) {
+                if (lcd) {
+                    Uint32 r = s[3 * x], gr = s[3 * x + 1], b = s[3 * x + 2];
+                    if (e->bgr) { Uint32 t = r; r = b; b = t; }
+                    Uint32 a = SDL_max(r, SDL_max(gr, b));
+                    d[x] = (a << 24) | (r << 16) | (gr << 8) | b;
+                } else {
+                    d[x] = ((Uint32)s[x] << 24) | 0xFFFFFFu;
+                }
+            }
+        }
+        ok = ok && place(e, g, w, h, px, w * 4);
+        SDL_free(px);
+    }
+    if (!ok || !table_insert(e, g)) { SDL_free(g); return NULL; }
+    return g;
+}
+
+bool mdv_text_draw_glyphs(TTF_TextEngine *engine, const MdvGlyph *glyphs, int count, SDL_Color color)
+{
+    if (!engine || engine->CreateText != create_text) return SDL_InvalidParamError("engine");
+    if (count <= 0) return true;
+    Engine *e = (Engine *)engine->userdata;
+    if (!grow_scratch(e, count)) return false;
+    const bool lcd = e->lcd_ok && !e->force_gray;
+    const SDL_FColor c = {color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, color.a / 255.0f};
+    int pending = 0;
+    for (int i = 0; i < count; ++i) {
+        Glyph *g = glyphs[i].font ? get_index_glyph(e, glyphs[i].font, glyphs[i].index, lcd) : NULL;
+        e->resolved[i] = g && g->rect.w > 0 ? g : NULL;
+        if (e->resolved[i]) pending++;
+    }
+    static const int order[6] = {0, 1, 2, 0, 2, 3};
+    while (pending > 0) {
+        Atlas *atlas = NULL;
+        GlyphKind kind = GLYPH_ALPHA;
+        int quads = 0;
+        for (int i = 0; i < count; ++i) {
+            Glyph *g = e->resolved[i];
+            if (!g) continue;
+            if (!atlas) { atlas = g->atlas; kind = g->kind; }
+            else if (g->atlas != atlas || g->kind != kind) continue;
+            /* Whole pixels, as for text (nearest-sampled atlas). */
+            const float x0 = SDL_roundf(glyphs[i].x) + (float)g->dx, y0 = SDL_roundf(glyphs[i].y) + (float)g->dy;
+            const float w = (float)g->rect.w, h = (float)g->rect.h;
+            const float u0 = (float)g->rect.x, v0 = (float)g->rect.y, k = 1.0f / ATLAS_SIZE;
+            float *p = e->xy + quads * 8, *t = e->uv + quads * 8;
+            p[0] = x0;     p[1] = y0;     p[2] = x0 + w; p[3] = y0;
+            p[4] = x0 + w; p[5] = y0 + h; p[6] = x0;     p[7] = y0 + h;
+            t[0] = u0 * k;       t[1] = v0 * k;       t[2] = (u0 + w) * k; t[3] = v0 * k;
+            t[4] = (u0 + w) * k; t[5] = (v0 + h) * k; t[6] = u0 * k;       t[7] = (v0 + h) * k;
+            for (int j = 0; j < 6; ++j) e->indices[quads * 6 + j] = quads * 4 + order[j];
+            quads++;
+            e->resolved[i] = NULL;
+            pending--;
+        }
+        draw_batch(e, atlas->texture, quads, kind, c);
+    }
+    return true;
+}

@@ -31,7 +31,7 @@ enum {
     ST_SUB    = 1 << 7,   /* <sub> */
     ST_SUP    = 1 << 8,   /* <sup> */
     ST_COLOR  = 1 << 9,   /* <span style="color:..">, <font color>: Span.color is 1 + an index into Document.colors */
-    ST_MATH   = 1 << 10,  /* LaTeX math ($x$, $$..$$, ```math), already turned into text */
+    ST_MATH   = 1 << 10,  /* LaTeX math: the text is the whole $x$ / $$..$$ (```math becomes $$..$$) */
 };
 
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
