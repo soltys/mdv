@@ -157,7 +157,13 @@ you first ask for the editor, so a plain view never runs it. The preview
 follows the buffer as you type, and scrolling stays in sync both ways: scroll
 the editor and the preview follows, scroll the preview and the editor follows.
 
-Without Neovim (not installed, or it fails to start) mdv uses a
+mdv needs Neovim 0.12 or newer, because its config installs plugins with the
+built-in `vim.pack`. Before attaching, it asks the fresh `nvim --embed` for
+its version over RPC (`nvim_get_api_info`, answered before any config is
+sourced, so no second process); an older Neovim is stopped again and mdv
+tells you which version it found.
+
+Without Neovim (not installed, too old, or it fails to start) mdv uses a
 **Notepad-style editor** in the same place instead: the Windows rich edit
 control in plain-text mode (what Windows 11's Notepad is built on) as a child
 of mdv's window, in Roboto Mono and the preview's colours. It works like
@@ -173,8 +179,8 @@ title bar switches the text between Roboto Serif (the default) and Roboto
 (same as F7); the sun / moon button next to it switches the theme (F8). mdv
 remembers the theme, font, zoom, split orientation and window place between
 runs (`%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install)). When the file changes on disk (another editor, git, a script),
-the preview reloads by itself and keeps its place. Without `nvim` on `PATH`, mdv stays a viewer and says why when you ask for
-the editor.
+the preview reloads by itself and keeps its place. Without `nvim` 0.12+ on `PATH` (and where the Notepad-style editor is not
+available), mdv stays a viewer and says why when you ask for the editor.
 
 Several files open in **tabs**: give more than one on the command line, pick
 several in the open dialog, drop several on the window, or Ctrl+click (middle
@@ -293,7 +299,7 @@ The file is compiled into `mdv.exe`. On startup mdv writes it to
 nvim --embed -u %APPDATA%\mdv\init.lua [file.md]
 ```
 
-`nvim` must be on `PATH`. To try the config on its own:
+`nvim` (0.12 or newer) must be on `PATH`. To try the config on its own:
 
 ```bat
 nvim -u nvim\init.lua README.md

@@ -81,6 +81,92 @@ static void make_blocking(SDL_IOStream *io)
 #endif
 }
 
+/* Version of the nvim found on PATH, packed by NVIM_VERSION(); 0 = not
+ * checked yet, -1 = not found. Set by the embed check or nvim_path_version. */
+static SDL_AtomicInt path_version;
+
+static void format_version(char *dst, size_t size, int v)
+{
+    SDL_snprintf(dst, size, "%d.%d.%d", (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF);
+}
+
+void nvim_version_error(char *dst, size_t size, int version)
+{
+    char found[24];
+    format_version(found, sizeof found, version);
+    SDL_snprintf(dst, size, "Neovim %d.%d or newer is required (found %s)",
+                 NVIM_MIN_MAJOR, NVIM_MIN_MINOR, found);
+}
+
+static long long read_some(SDL_IOStream *io, char *dst, size_t size);
+static uint32_t begin_request(Nvim *nv, MpBuf *b, const char *method, uint32_t nparams);
+
+/* Before anything else, asks the fresh nvim for nvim_get_api_info: with
+ * --embed it answers requests while it waits for a UI, and has not sourced
+ * the config yet, so a too old Neovim never runs it. One round trip on the
+ * start thread, no second process. Keeps the channel id for nvim_attach and
+ * any bytes past the reply for the reader thread. Returns the packed
+ * version, or 0 when nvim did not answer. */
+static int check_api_version(Nvim *nv)
+{
+    MpBuf b = {0};
+    uint32_t id = begin_request(nv, &b, "nvim_get_api_info", 0);
+    bool sent = b.len && SDL_WriteIO(nv->in, b.data, b.len) == b.len;
+    mp_buf_free(&b);
+    if (!sent) return 0;
+
+    size_t cap = 1 << 14, len = 0;
+    char *buf = SDL_malloc(cap);
+    int version = 0;
+    for (bool done = false; buf && !done;) {
+        if (cap - len < 4096) {
+            char *bigger = SDL_realloc(buf, cap * 2);
+            if (!bigger) break;
+            buf = bigger;
+            cap *= 2;
+        }
+        long long got = read_some(nv->out, buf + len, cap - len);
+        if (got == 0) { SDL_Delay(1); continue; }
+        if (got < 0) break; /* nvim exited */
+        len += (size_t)got;
+
+        size_t pos = 0;
+        while (!done) {
+            MpMsg msg;
+            size_t used = mp_decode(buf + pos, len - pos, &msg);
+            if (used == 0) break;
+            if (used == SIZE_MAX) { done = true; break; }
+            pos += used;
+            const MpObj *m = &msg.root;
+            if (mp_int(mp_at(m, 0)) == 1 && (uint32_t)mp_int(mp_at(m, 1)) == id) {
+                const MpObj *result = mp_at(m, 3);
+                const MpObj *ver = mp_map_get(mp_at(result, 1), "version");
+                nv->channel = mp_int(mp_at(result, 0));
+                int major = (int)mp_int(mp_map_get(ver, "major"));
+                int minor = (int)mp_int(mp_map_get(ver, "minor"));
+                int patch = (int)mp_int(mp_map_get(ver, "patch"));
+                version = ver ? NVIM_VERSION(major, minor, patch)
+                              : 1; /* no version map: ancient, too old */
+                done = true;
+                if (pos < len) {
+                    nv->early = SDL_malloc(len - pos);
+                    if (nv->early) {
+                        SDL_memcpy(nv->early, buf + pos, len - pos);
+                        nv->early_len = len - pos;
+                    }
+                }
+            }
+            mp_msg_free(&msg);
+        }
+        if (!done && pos) {
+            SDL_memmove(buf, buf + pos, len - pos);
+            len -= pos;
+        }
+    }
+    SDL_free(buf);
+    return version;
+}
+
 static int SDLCALL start_thread_main(void *userdata)
 {
     Nvim *nv = userdata;
@@ -120,7 +206,64 @@ static int SDLCALL start_thread_main(void *userdata)
     nv->out = SDL_GetProcessOutput(nv->process);
     make_blocking(nv->in);
     make_blocking(nv->out);
+
+    nv->version = check_api_version(nv);
+    TIMING_MARK("Neovim version check");
+    if (nv->version > 0) SDL_SetAtomicInt(&path_version, nv->version);
+    if (nv->version < NVIM_MIN_VERSION) {
+        if (nv->version > 0) {
+            nv->too_old = true;
+            char msg[96];
+            nvim_version_error(msg, sizeof msg, nv->version);
+            nv->error = SDL_strdup(msg);
+        } else {
+            nv->error = SDL_strdup("Neovim did not answer");
+        }
+        SDL_KillProcess(nv->process, true); /* no need to wait for it */
+        SDL_DestroyProcess(nv->process);
+        nv->process = NULL;
+        nv->in = nv->out = NULL;
+        SDL_free(nv->early);
+        nv->early = NULL;
+        nv->early_len = 0;
+        return -1;
+    }
     return 0;
+}
+
+int nvim_path_version(void)
+{
+    int known = SDL_GetAtomicInt(&path_version);
+    if (known) return known;
+
+    const char *args[] = { "nvim", "--version", NULL };
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, (void *)args);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
+    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+    SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, true); /* no console */
+    SDL_Process *proc = SDL_CreateProcessWithProperties(props);
+    SDL_DestroyProperties(props);
+
+    int version = -1;
+    if (proc) {
+        /* First line: "NVIM v0.12.6" (dev builds: "NVIM v0.13.0-dev-123+g..."). */
+        char *out = SDL_ReadProcess(proc, NULL, NULL);
+        const char *v = out ? SDL_strstr(out, "NVIM v") : NULL;
+        if (v) {
+            char *end;
+            long major = SDL_strtol(v + 6, &end, 10);
+            long minor = *end == '.' ? SDL_strtol(end + 1, &end, 10) : 0;
+            long patch = *end == '.' ? SDL_strtol(end + 1, &end, 10) : 0;
+            version = NVIM_VERSION((int)major, (int)minor, (int)patch);
+            if (version == 0) version = 1;
+        }
+        SDL_free(out);
+        SDL_DestroyProcess(proc);
+    }
+    SDL_SetAtomicInt(&path_version, version);
+    return version;
 }
 
 void nvim_start_async(Nvim *nv, const char *file, Uint32 wake_event)
@@ -194,16 +337,31 @@ static int SDLCALL reader_main(void *userdata)
     Nvim *nv = userdata;
     size_t cap = 1 << 16, len = 0;
     char *buf = SDL_malloc(cap);
+    /* Bytes that came after the version check's reply, decoded first. */
+    size_t early = nv->early_len;
+    if (early) {
+        while (cap < early + 16384) cap *= 2;
+        buf = SDL_realloc(buf, cap);
+        SDL_memcpy(buf, nv->early, early);
+        SDL_free(nv->early);
+        nv->early = NULL;
+        nv->early_len = 0;
+    }
 
     for (;;) {
         if (cap - len < 16384) {
             cap *= 2;
             buf = SDL_realloc(buf, cap);
         }
-        long long got = read_some(nv->out, buf + len, cap - len);
-        if (got == 0) { SDL_Delay(2); continue; } /* not ready (non-blocking fallback) */
-        if (got < 0) break; /* EOF or error: nvim is gone */
-        len += (size_t)got;
+        if (early) {
+            len = early;
+            early = 0;
+        } else {
+            long long got = read_some(nv->out, buf + len, cap - len);
+            if (got == 0) { SDL_Delay(2); continue; } /* not ready (non-blocking fallback) */
+            if (got < 0) break; /* EOF or error: nvim is gone */
+            len += (size_t)got;
+        }
 
         size_t pos = 0;
         bool queued = false;
@@ -305,8 +463,11 @@ bool nvim_attach(Nvim *nv, int cols, int rows)
     mp_w_cstr(&b, "ext_linegrid"); mp_w_bool(&b, true);
     send(nv, &b);
 
-    /* The autocmds need mdv's channel id; ask for it, the reply installs them. */
-    nv->api_info_request = begin_request(nv, &b, "nvim_get_api_info", 0);
+    /* The autocmds need mdv's channel id, known from the version check. */
+    begin_notify(&b, "nvim_exec_lua", 2);
+    mp_w_cstr(&b, attach_lua);
+    mp_w_array(&b, 1);
+    mp_w_int(&b, nv->channel);
     send(nv, &b);
     nv->attached = true;
     return true;
@@ -630,16 +791,6 @@ static void handle_response(Nvim *nv, const MpObj *msg)
     uint32_t id = (uint32_t)mp_int(mp_at(msg, 1));
     const MpObj *err = mp_at(msg, 2);
     const MpObj *result = mp_at(msg, 3);
-    if (id == nv->api_info_request) {
-        nv->api_info_request = 0;
-        MpBuf b = {0};
-        begin_notify(&b, "nvim_exec_lua", 2);
-        mp_w_cstr(&b, attach_lua);
-        mp_w_array(&b, 1);
-        mp_w_int(&b, mp_int(mp_at(result, 0)));
-        send(nv, &b);
-        return;
-    }
     if (id != nv->text_request) return;
     nv->text_request = 0;
     if (err && err->type != MP_NIL) return;
@@ -737,5 +888,6 @@ void nvim_stop(Nvim *nv)
     SDL_free(nv->buf_text);
     SDL_free(nv->config_path);
     SDL_free(nv->error);
+    SDL_free(nv->early);
     SDL_zerop(nv);
 }

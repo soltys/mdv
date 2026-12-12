@@ -18,8 +18,8 @@ aliases:
 
 This file shows everything **mdv** can render. Open it with `mdv.exe docs\features.md`
 to view it, then press `Ctrl+Shift+S` (or start with `mdv.exe -e`) to edit it beside the preview, which
-follows as you type. Without Neovim, mdv edits in a built-in Notepad-style
-editor in the same place.
+follows as you type. Without Neovim 0.12 or newer, mdv edits in a built-in
+Notepad-style editor in the same place (and says which version it found).
 
 ## Keyboard shortcuts
 
@@ -250,8 +250,8 @@ to an HTML `<a name>` / `id`. `Alt+Left` comes back.
   folder above the file that holds `.git` (without one, from the drive root).
   Images work the same way.
 - `file.cs#L45` (also `#L45-L50`) opens the file in Neovim at that line, in
-  a console window of its own; without Neovim on `PATH` the file opens in
-  its default app.
+  a console window of its own; without Neovim 0.12 or newer on `PATH` the
+  file opens in its default app.
 - A link to a folder opens its `README.md` in mdv, or the folder in
   Explorer when it has none.
 - Other files (`.cs`, `.json`, `.ps1`, ...) open in their default app.

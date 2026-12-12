@@ -1441,7 +1441,7 @@ static bool ensure_nvim(void)
         editor_init(&app.editor, app.engine, &app.nvim);
         TIMING_MARK("editor_init");
     } else if (!notepad_available()) { /* else ensure_notepad says it */
-        char msg[96];
+        char msg[160];
         SDL_snprintf(msg, sizeof msg, "Could not start Neovim%s%s",
                      app.nvim.error ? ": " : "", app.nvim.error ? app.nvim.error : "");
         show_toast_ms(msg, 4000);
@@ -1478,7 +1478,14 @@ static bool ensure_notepad(void)
     notepad_set_colors(app.view.theme.bg, app.view.theme.text, app.dark);
     notepad_open_file(path);
     notepad_preview();
-    if (!app.force_notepad) show_toast_ms("Neovim not found: editing in the Notepad editor", 4000);
+    if (app.nvim.too_old) {
+        char msg[160];
+        nvim_version_error(msg, sizeof msg, app.nvim.version);
+        SDL_strlcat(msg, ": editing in the Notepad editor", sizeof msg);
+        show_toast_ms(msg, 6000);
+    } else if (!app.force_notepad) {
+        show_toast_ms("Neovim not found: editing in the Notepad editor", 4000);
+    }
     return true;
 }
 
@@ -1958,11 +1965,19 @@ static bool open_in_os(const char *path)
 }
 
 /* file.cs#L45: Neovim at that line in a console window of its own (Neovim
- * is mdv's editor); without Neovim the file opens in its default app. */
+ * is mdv's editor); without Neovim 0.12+ the file opens in its default app. */
 static void open_at_line(const char *path, int line)
 {
     char msg[200];
-    if (link_open_in_nvim(path, line)) {
+    const int version = nvim_path_version();
+    if (version > 0 && version < NVIM_MIN_VERSION) {
+        if (open_in_os(path)) {
+            char why[96];
+            nvim_version_error(why, sizeof why, version);
+            SDL_snprintf(msg, sizeof msg, "Opened %s without line %d: %s", base_name(path), line, why);
+            show_toast_ms(msg, 6000);
+        }
+    } else if (version > 0 && link_open_in_nvim(path, line)) {
         SDL_snprintf(msg, sizeof msg, "Opened %s at line %d in Neovim", base_name(path), line);
         show_toast(msg);
     } else if (open_in_os(path)) {
