@@ -565,7 +565,7 @@ static void build(MermaidDiagram *d, const Theme *th, bool aa)
             for (int end = 0; end < 2; ++end) {
                 const MermaidHead h = (MermaidHead)(end ? p->head1 : p->head0);
                 if (h == MERMAID_HEAD_NONE) continue;
-                float dx, dy;
+                float dx = 0, dy = 1;
                 end_dir(poly, n, end == 0, &dx, &dy, 6 * s);
                 const int i0 = end ? n - 1 : 0;
                 float cut = head(&g, h, poly[2 * i0], poly[2 * i0 + 1], dx, dy, p->stroke_w, stroke);

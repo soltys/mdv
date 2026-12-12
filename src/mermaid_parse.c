@@ -338,7 +338,7 @@ static void parse_style(Str s, MermaidStyle *st)
         Str key = trim((Str){item.p, (size_t)(colon - item.p)});
         Str val = trim((Str){colon + 1, item.n - (size_t)(colon - item.p) - 1});
         if (val.n && val.p[val.n - 1] == ';') val.n--;
-        uint32_t c;
+        uint32_t c = 0;
         if (str_eq(key, "fill") && mermaid_parse_color(val.p, val.n, &c)) st->fill = c, st->set |= MERMAID_SET_FILL;
         else if (str_eq(key, "stroke") && mermaid_parse_color(val.p, val.n, &c)) st->stroke = c, st->set |= MERMAID_SET_STROKE;
         else if (str_eq(key, "color") && mermaid_parse_color(val.p, val.n, &c)) st->color = c, st->set |= MERMAID_SET_COLOR;
@@ -556,20 +556,20 @@ static int parse_node(Parser *ps, Cur *c)
     };
     if (at(c, "@{")) {
         c->p += 2;
-        Str body;
+        Str body = {0};
         if (read_until(c, "}", &body)) parse_attrs(ps, n, body);
     } else {
         for (size_t i = 0; i < SDL_arraysize(shapes); ++i) {
             if (!at(c, shapes[i].open)) continue;
             Cur save = *c;
             c->p += SDL_strlen(shapes[i].open);
-            Str text;
+            Str text = {0};
             MermaidShape shape = shapes[i].shape;
             bool ok;
             if (!shapes[i].close) {
                 /* [/text/] [/text\] [\text\] [\text/] */
                 Cur a = *c, b = *c;
-                Str ta, tb;
+                Str ta = {0}, tb = {0};
                 bool oa = read_until(&a, "/]", &ta), ob = read_until(&b, "\\]", &tb);
                 if (oa && (!ob || ta.n < tb.n)) {
                     text = ta, *c = a;
@@ -686,7 +686,7 @@ static bool parse_edge(Parser *ps, Cur *c, EdgeOp *e)
     skip_ws(c);
     if (c->p < c->end && *c->p == '|') {
         c->p++;
-        Str text;
+        Str text = {0};
         if (read_until(c, "|", &text)) e->label = clean_text(ps->a, text);
     }
     if (e->label && !*e->label) e->label = NULL;
@@ -710,7 +710,7 @@ static int parse_group(Parser *ps, Cur *c, int *out, int max)
 static void flow_statement(Parser *ps, Str st)
 {
     MermaidFlow *f = &ps->doc->flow;
-    Str rest;
+    Str rest = {0};
     if (keyword(st, "subgraph", &rest)) {
         Str id = rest, title = rest;
         const char *br = mem_chr(rest.p, '[', rest.n);
@@ -819,7 +819,7 @@ static void flow_statement(Parser *ps, Str st)
     int prev[64], next[64];
     int np = parse_group(ps, &c, prev, 64);
     if (np == 0) return;
-    EdgeOp e;
+    EdgeOp e = {0};
     while (parse_edge(ps, &c, &e)) {
         int nn = parse_group(ps, &c, next, 64);
         if (nn == 0) break;
@@ -1085,12 +1085,12 @@ static bool class_relation(Parser *ps, Str st)
     else if (r1 < st.n && st.p[r1] == 'o' && (r1 + 1 == st.n || is_space(st.p[r1 + 1]) || st.p[r1 + 1] == '"')) hr = MERMAID_HEAD_DIAMOND_OPEN, r1 += 1;
 
     Cur lc = {st.p, st.p + l0};
-    Str aid, ashown;
+    Str aid = {0}, ashown = {0};
     if (!class_name(&lc, &aid, &ashown)) return false;
     Str card_a = quoted(&lc);
     Cur rc = {st.p + r1, st.p + st.n};
     Str card_b = quoted(&rc);
-    Str bid, bshown;
+    Str bid = {0}, bshown = {0};
     if (!class_name(&rc, &bid, &bshown)) return false;
     skip_ws(&rc);
     Str label = {NULL, 0};
@@ -1115,10 +1115,10 @@ static bool class_relation(Parser *ps, Str st)
 static void class_note(Parser *ps, Str rest)
 {
     Str target = {NULL, 0};
-    Str r2;
+    Str r2 = {0};
     if (keyword(rest, "for", &r2)) {
         Cur c = {r2.p, r2.p + r2.n};
-        Str shown;
+        Str shown = {0};
         if (!class_name(&c, &target, &shown)) return;
         rest = trim((Str){c.p, (size_t)(c.end - c.p)});
     }
@@ -1152,7 +1152,7 @@ static void class_note(Parser *ps, Str rest)
 static void class_statement(Parser *ps, Str st)
 {
     MermaidFlow *f = &ps->doc->flow;
-    Str rest;
+    Str rest = {0};
     if (ps->body >= 0) {
         if (st.n && st.p[0] == '}') { ps->body = -1; return; }
         add_member(ps, ps->body, st);
@@ -1207,20 +1207,20 @@ static void class_statement(Parser *ps, Str st)
         while (e + 1 < st.p + st.n && !(e[0] == '>' && e[1] == '>')) ++e;
         if (e + 1 >= st.p + st.n) return;
         Cur c = {e + 2, st.p + st.n};
-        Str id, shown;
+        Str id = {0}, shown = {0};
         if (!class_name(&c, &id, &shown)) return;
         add_member(ps, class_node(ps, id, shown), (Str){st.p, (size_t)(e + 2 - st.p)});
         return;
     }
     if (keyword(st, "class", &rest)) {
         Cur c = {rest.p, rest.p + rest.n};
-        Str id, shown;
+        Str id = {0}, shown = {0};
         if (!class_name(&c, &id, &shown)) return;
         int n = class_node(ps, id, shown);
         skip_ws(&c);
         if (c.p < c.end && *c.p == '[') {
             c.p++;
-            Str label;
+            Str label = {0};
             if (read_until(&c, "]", &label)) {
                 const char *t = clean_text(ps->a, generics(ps->a, trim(label)));
                 ps->doc->flow.nodes.v[n].label = t;
@@ -1254,7 +1254,7 @@ static void class_statement(Parser *ps, Str st)
     if (class_relation(ps, st)) return;
     /* Name : +member / bare Name */
     Cur c = {st.p, st.p + st.n};
-    Str id, shown;
+    Str id = {0}, shown = {0};
     if (!class_name(&c, &id, &shown)) return;
     int n = class_node(ps, id, shown);
     skip_ws(&c);
@@ -1348,11 +1348,11 @@ static void seq_participant(Parser *ps, Str rest, bool stick)
 
 static void seq_line(Parser *ps, Str st, bool *autonumber, int *number, int *depth, uint8_t *box_stack)
 {
-    Str rest;
+    Str rest = {0};
     if (keyword(st, "participant", &rest)) { seq_participant(ps, rest, false); return; }
     if (keyword(st, "actor", &rest)) { seq_participant(ps, rest, true); return; }
     if (keyword(st, "create", &rest)) {
-        Str r2;
+        Str r2 = {0};
         if (keyword(rest, "participant", &r2)) seq_participant(ps, r2, false);
         else if (keyword(rest, "actor", &r2)) seq_participant(ps, r2, true);
         return;
@@ -1385,7 +1385,7 @@ static void seq_line(Parser *ps, Str st, bool *autonumber, int *number, int *dep
     }
     if (keyword(st, "note", &rest)) {
         uint8_t pos;
-        Str r2;
+        Str r2 = {0};
         if (keyword(rest, "left", &r2) && keyword(r2, "of", &r2)) pos = MERMAID_NOTE_LEFT;
         else if (keyword(rest, "right", &r2) && keyword(r2, "of", &r2)) pos = MERMAID_NOTE_RIGHT;
         else if (keyword(rest, "over", &r2)) pos = MERMAID_NOTE_OVER;
@@ -1555,7 +1555,7 @@ static bool gantt_duration(const MermaidGantt *g, Str v, double *out)
     char *end;
     double x = SDL_strtod(buf, &end);
     if (end == buf) return false;
-    double secs;
+    double secs = 0;
     if (!SDL_strcmp(end, "ms")) secs = x / 1000;
     else if (!SDL_strcmp(end, "s")) secs = x;
     else if (!SDL_strcmp(end, "m")) secs = x * 60;
@@ -1580,7 +1580,7 @@ static int gantt_find(const MermaidGantt *g, Str id)
 /* "after a b": the latest end of those tasks. */
 static bool gantt_after(const MermaidGantt *g, Str v, bool until, double *out)
 {
-    Str rest;
+    Str rest = {0};
     if (!keyword(v, until ? "until" : "after", &rest)) return false;
     bool any = false;
     double best = until ? 1e300 : -1e300;
@@ -1603,7 +1603,7 @@ static bool gantt_after(const MermaidGantt *g, Str v, bool until, double *out)
 static void gantt_line(Parser *ps, GanttParse *gp, Str st, int *section)
 {
     MermaidGantt *g = &ps->doc->gantt;
-    Str rest;
+    Str rest = {0};
     if (keyword(st, "title", &rest)) { ps->doc->title = clean_text(ps->a, rest); return; }
     if (keyword(st, "dateFormat", &rest)) {
         g->numeric = str_eq(rest, "X") || str_eq(rest, "x");
@@ -1626,7 +1626,7 @@ static void gantt_line(Parser *ps, GanttParse *gp, Str st, int *section)
     if (!colon) return;
     Str label = trim((Str){st.p, (size_t)(colon - st.p)});
     Str data = trim((Str){colon + 1, st.n - (size_t)(colon - st.p) - 1});
-    Str items[8];
+    Str items[8] = {{0}};
     int ni = 0;
     size_t i = 0;
     while (i <= data.n && ni < 8) {
@@ -1666,7 +1666,7 @@ static void gantt_line(Parser *ps, GanttParse *gp, Str st, int *section)
     } else {
         t.start = prev_end;
     }
-    double dur;
+    double dur = 0;
     if (gantt_after(g, end_s, true, &t.end)) {
     } else if (gantt_date(g, gp, end_s, &t.end)) {
     } else if (gantt_duration(g, end_s, &dur)) {
@@ -1692,12 +1692,12 @@ MermaidDoc *mermaid_parse(const char *src, size_t len)
     ps.doc = doc;
     ps.a = &doc->arena;
 
-    Str line;
+    Str line = {0};
     if (!next_line(&it, &line)) goto fail;
     /* Front matter: --- title: ... --- */
     if (str_eq(line, "---")) {
         while (next_line(&it, &line) && !str_eq(line, "---")) {
-            Str rest;
+            Str rest = {0};
             if (starts_with_ci(line, "title:")) {
                 rest = trim((Str){line.p + 6, line.n - 6});
                 doc->title = clean_text(ps.a, rest);
@@ -1706,7 +1706,7 @@ MermaidDoc *mermaid_parse(const char *src, size_t len)
         if (!next_line(&it, &line)) goto fail;
     }
 
-    Str rest;
+    Str rest = {0};
     if (keyword(line, "graph", &rest) || keyword(line, "flowchart", &rest) ||
         keyword(line, "flowchart-elk", &rest)) {
         doc->kind = MERMAID_FLOWCHART;

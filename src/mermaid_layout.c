@@ -181,7 +181,7 @@ static void bounds(const MermaidScene *sc, const MermaidMetrics *m, float *x0, f
     *x1 = *y1 = -1e30f;
     for (int i = 0; i < sc->prims.n; ++i) {
         const MermaidPrim *p = &sc->prims.v[i];
-        float a, b, c, d;
+        float a = 0, b = 0, c = 0, d = 0;
         if (p->kind == MERMAID_PRIM_PATH) {
             for (int k = 0; k < p->npts; ++k) {
                 float px = sc->pts.v[2 * (p->first_pt + k)], py = sc->pts.v[2 * (p->first_pt + k) + 1];
