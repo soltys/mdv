@@ -285,29 +285,43 @@ $$
 ```
 
 Formulas are typeset the way TeX does it, with the sizes and gaps of the
-OpenType MATH table of Noto Sans Math:
+OpenType MATH table of Noto Sans Math. Inline: the quadratic formula
+$x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}$ and $\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$.
 
-$$
-x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a} \qquad
-\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2} \qquad
-\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^n = e
-$$
+**Gaussian integral and Basel problem**
 
-Matrices, cases and aligned rows:
+$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi} \qquad \sum_{n=1}^{\infty} \frac{1}{n^2} = \frac{\pi^2}{6}$$
 
-$$
-\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{-1}
-= \frac{1}{ad - bc} \begin{bmatrix} d & -b \\ -c & a \end{bmatrix}
-\qquad
-|x| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}
-$$
+**Limits, binomials, nested roots**
+
+$$\lim_{n \to \infty} \left(1 + \frac{1}{n}\right)^{n} = e \qquad \binom{n}{k} = \frac{n!}{k!\,(n-k)!} \qquad \sqrt[3]{1 + \sqrt{2 + \sqrt{3}}}$$
+
+**Normal distribution**
+
+$$f(x) = \frac{1}{\sigma\sqrt{2\pi}} \exp\left( -\frac{1}{2} \left( \frac{x - \mu}{\sigma} \right)^{2} \right)$$
+
+**Matrices and cases**
+
+$$\begin{pmatrix} a & b \\ c & d \end{pmatrix}^{-1} = \frac{1}{ad - bc} \begin{bmatrix} d & -b \\ -c & a \end{bmatrix} \qquad |x| = \begin{cases} x & \text{if } x \ge 0 \\ -x & \text{otherwise} \end{cases}$$
+
+**Aligned derivation**
 
 ```math
 \begin{aligned}
-(a + b)^2 &= a^2 + 2ab + b^2 \\
-&\le 2\left(a^2 + b^2\right)
+\nabla \cdot \vec{E} &= \frac{\rho}{\varepsilon_0} \\
+\nabla \times \vec{B} &= \mu_0 \vec{J} + \mu_0 \varepsilon_0 \frac{\partial \vec{E}}{\partial t}
 \end{aligned}
 ```
+
+**Braces, accents and alphabets**
+
+$$\underbrace{1 + 2 + \cdots + n}_{n \text{ terms}} \quad \overbrace{a + b}^{\text{pair}} \quad \hat{x},\ \vec{v},\ \widetilde{abc},\ \overline{z} \quad \mathbb{R},\ \mathcal{L},\ \mathfrak{g},\ \mathbf{F}$$
+
+| Name | Formula |
+|---|---|
+| Euler | $e^{i\theta} = \cos\theta + i\sin\theta$ |
+| Fourier | $\hat{f}(\xi) = \int f(x)\, e^{-2\pi i x \xi}\,dx$ |
+| Set builder | $\left\{ x \in \mathbb{R} \mid x^2 < 2 \right\}$ |
 
 Also there: `\binom`, `\sqrt[n]`, `\left( \middle| \right)`, `\big` to
 `\Bigg`, accents (`\hat`, `\vec`, `\widehat`, `\overline`), `\overbrace` /
