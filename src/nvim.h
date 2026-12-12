@@ -14,6 +14,14 @@
  * Neovim waits for a UI to attach before sourcing the config, so the process
  * is started on demand, the first time the editor is shown. */
 
+/* The embedded config (nvim/init.lua) installs its plugins with vim.pack,
+ * which Neovim has built in since 0.12. An older nvim is not used. */
+#define NVIM_MIN_MAJOR 0
+#define NVIM_MIN_MINOR 12
+#define NVIM_VERSION(major, minor, patch) \
+    ((((major) & 0xFF) << 16) | (((minor) & 0xFF) << 8) | ((patch) & 0xFF))
+#define NVIM_MIN_VERSION NVIM_VERSION(NVIM_MIN_MAJOR, NVIM_MIN_MINOR, 0)
+
 typedef struct NvCell {
     char text[28];      /* UTF-8 grapheme; "" = right half of a wide char */
     uint8_t len;
@@ -41,6 +49,10 @@ typedef struct Nvim {
     SDL_IOStream *out;
     char *config_path;
     char *error;
+    int version;             /* NVIM_VERSION() of the running nvim, 0 unknown */
+    bool too_old;            /* nvim answered but is older than NVIM_MIN_VERSION */
+    char *early;             /* bytes read past the version check's reply */
+    size_t early_len;
 
     /* reader thread -> main thread queue */
     SDL_Thread *reader;
@@ -67,7 +79,7 @@ typedef struct Nvim {
 
     /* RPC */
     uint32_t next_msgid;
-    uint32_t api_info_request;
+    int64_t channel;         /* mdv's channel id, from the version check */
     uint32_t text_request;   /* msgid of the pending buffer-text request */
     bool text_changed;       /* mdv_changed seen, not yet requested */
     bool text_dirty_again;   /* changed again while a request was in flight */
@@ -81,7 +93,9 @@ typedef struct Nvim {
     char notice[128];        /* mdv_notice text for a toast, "" when none */
 } Nvim;
 
-/* Starts the process on a background thread. `file` may be NULL. */
+/* Starts the process on a background thread. `file` may be NULL. Before
+ * mdv attaches, the thread asks nvim for its version; one older than
+ * NVIM_MIN_VERSION is stopped again (error set, too_old true). */
 void nvim_start_async(Nvim *nv, const char *file, Uint32 wake_event);
 
 /* Waits for the background start to finish; true if nvim is running. */
@@ -115,6 +129,14 @@ void nvim_scroll_to_line(Nvim *nv, int line);
 void nvim_request_quit(Nvim *nv);
 /* Requests buffer name + text; the answer sets buf_ready. */
 void nvim_request_text(Nvim *nv);
+
+/* The version of `nvim` on PATH (NVIM_VERSION), or -1 when it is not
+ * there. Known for free once the editor's Neovim has started; otherwise
+ * runs `nvim --version` once (blocking, a few tens of ms) and remembers. */
+int nvim_path_version(void);
+
+/* "Neovim 0.12 or newer is required (found 0.10.4)". */
+void nvim_version_error(char *dst, size_t size, int version);
 
 const NvHl *nvim_hl(const Nvim *nv, int id);
 
