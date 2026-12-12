@@ -30,6 +30,8 @@ enum {
     ST_KBD    = 1 << 6,   /* <kbd>: a key cap */
     ST_SUB    = 1 << 7,   /* <sub> */
     ST_SUP    = 1 << 8,   /* <sup> */
+    ST_COLOR  = 1 << 9,   /* <span style="color:..">, <font color>: Span.color is 1 + an index into Document.colors */
+    ST_MATH   = 1 << 10,  /* LaTeX math ($x$, $$..$$, ```math), already turned into text */
 };
 
 enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
@@ -39,7 +41,7 @@ enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT };
 typedef struct Span {
     uint32_t start, len;
     uint16_t style;
-    uint8_t color;        /* syntax highlight class (code blocks), 0 = none */
+    uint8_t color;        /* syntax highlight class (code blocks), 0 = none; with ST_COLOR 1 + index into Document.colors */
     uint8_t pad;
     uint16_t img_w, img_h; /* <img width / height>, pixels at 100%; 0 = the image's own */
     uint32_t url, url_len; /* links and images, offset into Document.strings */
@@ -79,6 +81,13 @@ typedef struct Block {
     uint32_t src_line;    /* 1-based first source line */
 } Block;
 
+/* A jump target that is not a heading: <a name="x">, <a id="x">, any
+ * HTML tag's id="x". */
+typedef struct DocAnchor {
+    uint32_t name, name_len;  /* in Document.strings, as written */
+    int block;                /* the block it is in (or the next one shown) */
+} DocAnchor;
+
 typedef struct Document {
     char *path;
     char *source;
@@ -91,6 +100,10 @@ typedef struct Document {
     uint32_t span_count, span_cap;
     TableCell *cells;
     uint32_t cell_count, cell_cap;
+    DocAnchor *anchors;
+    uint32_t anchor_count, anchor_cap;
+    uint32_t colors[255]; /* RGBA (0xRRGGBBAA) of ST_COLOR spans */
+    uint32_t color_count;
     char *error;          /* non-NULL when loading failed */
     /* Set by mdv around loading, not by the parser: */
     uint32_t tag;         /* id of the tab it was loaded for; 0 = the editor's buffer */

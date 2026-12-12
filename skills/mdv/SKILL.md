@@ -9,9 +9,12 @@ description: Show Markdown to the user rendered in mdv, the fast native Markdown
 GitHub-flavoured Markdown: headings, tables, task lists, code with syntax
 highlighting, images (local and http/https), links, emoji, YAML front
 matter, GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`,
-`[!CAUTION]`, drawn as coloured callouts) and the simple HTML that READMEs
-use (`<br>`, `<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<code>`, `<a href>`,
-`<img width>`, `<details>`/`<summary>`, `<h1>`..`<h6>`, `align="center"`).
+`[!CAUTION]`, drawn as coloured callouts), LaTeX math (`$x_1$`, `$$...$$`,
+` ```math `, drawn as text with GitHub's `$` rules), `[[_TOC_]]` (a list of
+links to the headings) and the simple HTML that READMEs use (`<br>`,
+`<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<code>`, `<a href>`, `<a name>`,
+`<img width>`, `<details>`/`<summary>`, `<h1>`..`<h6>`, `align="center"`,
+`<span style="color:..">`).
 
 ## Open a file
 
@@ -25,7 +28,9 @@ mdv path\to\file.md
   and each gets a tab: `mdv README.md docs\plan.md`. Wildcards work in any
   shell: `mdv docs\*.md`.
 - Relative paths are resolved from the current directory; links and images
-  inside the file are resolved relative to the file.
+  inside the file are resolved relative to the file, and `/path` links from
+  the repository root (the folder with `.git`). `file.cs#L45` links open
+  Neovim at that line.
 - mdv reloads the file by itself whenever it changes on disk. After you edit
   a file that is already open, do not open it again: the window updates.
 - Open a file once, when the user should look at it, not after every edit.

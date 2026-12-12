@@ -24,6 +24,26 @@ GRAMMAR(powershell)
 GRAMMAR(xml)
 GRAMMAR(bicep)
 GRAMMAR(razor)
+GRAMMAR(css)
+GRAMMAR(html)
+GRAMMAR(markdown)
+GRAMMAR(markdown_inline)
+
+struct Lang;
+
+/* Another language inside this one: the text of every `child` node (the
+ * node itself when NULL) under a `parent` node is highlighted as `lang`
+ * (an alias), on top of the outer colours. "@fence" as lang: a Markdown
+ * fenced block in the language its info string names. */
+typedef struct Injection {
+    const char *parent;
+    const char *child;
+    const char *lang;
+} Injection;
+
+/* Languages without a tree-sitter grammar: a small hand-written lexer that
+ * sets one class per byte. */
+typedef void (*Lexer)(const char *code, size_t len, uint8_t *cls);
 
 typedef struct Lang {
     const char *aliases;     /* space-separated, lower case */
@@ -35,13 +55,31 @@ typedef struct Lang {
     void *compiled;          /* TSQuery*, set once (atomic) */
     void *classes;           /* uint8_t per capture id */
     bool last_wins;          /* query written for Neovim: later patterns override */
+    const Injection *injections; /* NULL-terminated by parent == NULL */
+    Lexer lexer;             /* instead of a grammar */
 } Lang;
 
-#define L(id, aliases) {aliases, tree_sitter_##id, mdv_query_##id, &mdv_query_##id##_len, NULL, NULL, NULL, NULL, false}
+static const Injection markdown_injections[] = {
+    {"atx_heading", "inline", "markdown_inline"},
+    {"paragraph", "inline", "markdown_inline"},
+    {"pipe_table_cell", NULL, "markdown_inline"},
+    {"fenced_code_block", "code_fence_content", "@fence"},
+    {NULL, NULL, NULL},
+};
+
+static const Injection html_injections[] = {
+    {"style_element", "raw_text", "css"},
+    {"script_element", "raw_text", "javascript"},
+    {NULL, NULL, NULL},
+};
+
+static void lex_gherkin(const char *code, size_t len, uint8_t *cls);
+
+#define L(id, aliases) {aliases, tree_sitter_##id, mdv_query_##id, &mdv_query_##id##_len, NULL, NULL, NULL, NULL, false, NULL, NULL}
 static Lang langs[] = {
     L(c, "c h"),
     {"cpp c++ cc cxx hpp hh h++", tree_sitter_cpp, mdv_query_cpp, &mdv_query_cpp_len,
-     mdv_query_c, &mdv_query_c_len, NULL, NULL, false},
+     mdv_query_c, &mdv_query_c_len, NULL, NULL, false, NULL, NULL},
     L(python, "python py python3 py3 gyp"),
     L(javascript, "javascript js jsx mjs cjs node"),
     L(json, "json jsonc json5 geojson"),
@@ -50,7 +88,7 @@ static Lang langs[] = {
     L(c_sharp, "csharp cs c# c-sharp"),
     /* tree-sitter-razor's query starts with "; inherits: c_sharp". */
     {"razor cshtml blazor", tree_sitter_razor, mdv_query_razor, &mdv_query_razor_len,
-     mdv_query_c_sharp, &mdv_query_c_sharp_len, NULL, NULL, false},
+     mdv_query_c_sharp, &mdv_query_c_sharp_len, NULL, NULL, false, NULL, NULL},
     L(lua, "lua luau"),
     L(go, "go golang"),
     L(powershell, "powershell ps1 psm1 psd1 pwsh posh"),
@@ -58,8 +96,17 @@ static Lang langs[] = {
            "vcxproj props targets nuspec resx plist wsdl manifest"),
     /* tree-sitter-yaml lists the generic @string before the @property keys. */
     /* tree-sitter-bicep's query is written for Neovim too. */
-    {"bicep bicepparam", tree_sitter_bicep, mdv_query_bicep, &mdv_query_bicep_len, NULL, NULL, NULL, NULL, true},
-    {"yaml yml", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true},
+    {"bicep bicepparam", tree_sitter_bicep, mdv_query_bicep, &mdv_query_bicep_len, NULL, NULL, NULL, NULL, true, NULL, NULL},
+    {"yaml yml", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true, NULL, NULL},
+    L(css, "css"),
+    {"html htm", tree_sitter_html, mdv_query_html, &mdv_query_html_len, NULL, NULL, NULL, NULL, false,
+     html_injections, NULL},
+    {"markdown md mkd mdown", tree_sitter_markdown, mdv_query_markdown, &mdv_query_markdown_len,
+     NULL, NULL, NULL, NULL, false, markdown_injections, NULL},
+    /* Only injected (inline text of ```markdown blocks); no fence name. */
+    {"markdown_inline", tree_sitter_markdown_inline, mdv_query_markdown_inline, &mdv_query_markdown_inline_len,
+     NULL, NULL, NULL, NULL, false, NULL, NULL},
+    {"gherkin feature cucumber", NULL, NULL, NULL, NULL, NULL, NULL, NULL, false, NULL, lex_gherkin},
 };
 
 static Lang *find_lang(const char *name, size_t n)
@@ -89,6 +136,19 @@ static Lang *find_lang(const char *name, size_t n)
  * most specific name comes first; "a.b" also matches "a.b.c". Older
  * nvim-treesitter names (@include, @repeat, @field, ...) are mapped too. */
 static const struct { const char *name; uint8_t cls; } CAPTURES[] = {
+    /* Markdown (queries/markdown*.scm), as Catppuccin colours it. */
+    {"markup.heading.table", HL_PROPERTY},
+    {"markup.heading", HL_VARIABLE_BUILTIN},
+    {"markup.list", HL_CHARACTER},
+    {"markup.quote", HL_PARAMETER},
+    {"markup.raw", HL_CHARACTER},
+    {"markup.link.url", HL_FUNCTION},
+    {"markup.link", HL_LABEL},
+    {"markup.italic", HL_PARAMETER},
+    {"markup.strong", HL_PARAMETER},
+    {"markup.strikethrough", HL_COMMENT},
+    {"markup.math", HL_FUNCTION},
+    {"markup.html", HL_TAG},
     {"variable.builtin", HL_VARIABLE_BUILTIN},
     {"variable.parameter", HL_PARAMETER},
     {"variable.member", HL_PROPERTY},
@@ -327,37 +387,86 @@ static void cache_store(uint64_t key, size_t len, const Span *spans, uint32_t co
     SDL_free(old);
 }
 
-void highlight_code(const char *lang, size_t lang_len, const char *code, size_t len,
-                    Span **spans, uint32_t *count, uint32_t *cap)
+static void highlight_into(Lang *l, const char *code, size_t len, uint8_t *cls, uint32_t *size,
+                           uint16_t *pat, bool inner, int depth);
+
+/* The first word of a fence's info string, in a Markdown tree. */
+static Lang *fence_lang(const char *code, TSNode fence)
 {
-    if (len == 0 || len > (1u << 22)) return;
-    /* Info strings may carry extra words ("c title=x"); use the first. */
-    size_t n = 0;
-    while (n < lang_len && lang[n] != ' ' && lang[n] != '{' && lang[n] != ',') n++;
-    Lang *l = find_lang(lang, n);
-    if (!l) return;
+    uint32_t count = ts_node_named_child_count(fence);
+    for (uint32_t i = 0; i < count; ++i) {
+        TSNode info = ts_node_named_child(fence, i);
+        if (SDL_strcmp(ts_node_type(info), "info_string") != 0) continue;
+        uint32_t a = ts_node_start_byte(info), b = ts_node_end_byte(info);
+        while (a < b && code[a] == ' ') a++;
+        uint32_t e = a;
+        while (e < b && code[e] != ' ' && code[e] != '{' && code[e] != ',' && code[e] != '\r' && code[e] != '\n') e++;
+        return find_lang(code + a, e - a);
+    }
+    return NULL;
+}
+
+/* Runs the injections of `l` over the tree (see Injection). */
+static void inject(Lang *l, TSNode root, const char *code, size_t len, uint8_t *cls, uint32_t *size,
+                   uint16_t *pat, int depth)
+{
+    if (!l->injections || depth > 3) return;
+    TSTreeCursor cur = ts_tree_cursor_new(root);
+    for (;;) {
+        TSNode n = ts_tree_cursor_current_node(&cur);
+        const char *type = ts_node_type(n);
+        bool descend = true;
+        for (const Injection *j = l->injections; j->parent; ++j) {
+            if (SDL_strcmp(type, j->parent) != 0) continue;
+            Lang *sub = SDL_strcmp(j->lang, "@fence") == 0 ? fence_lang(code, n)
+                                                         : find_lang(j->lang, SDL_strlen(j->lang));
+            if (!sub) continue;
+            uint32_t count = ts_node_named_child_count(n);
+            for (uint32_t i = 0; i < (j->child ? count : 1); ++i) {
+                TSNode c = j->child ? ts_node_named_child(n, i) : n;
+                if (j->child && SDL_strcmp(ts_node_type(c), j->child) != 0) continue;
+                uint32_t a = ts_node_start_byte(c), b = ts_node_end_byte(c);
+                if (b > len) b = (uint32_t)len;
+                if (b > a) highlight_into(sub, code + a, b - a, cls + a, size + a, pat + a, true, depth + 1);
+            }
+            descend = false; /* the injected language covers what is inside */
+        }
+        if (descend && ts_tree_cursor_goto_first_child(&cur)) continue;
+        while (!ts_tree_cursor_goto_next_sibling(&cur)) {
+            if (!ts_tree_cursor_goto_parent(&cur)) {
+                ts_tree_cursor_delete(&cur);
+                return;
+            }
+        }
+    }
+}
+
+/* Per byte: class, plus the size and pattern of the capture that set it.
+ * Smaller (inner) captures win; on equal size the earlier pattern wins.
+ * Injected text (inner) wins over the outer language on equal size too. */
+static void highlight_into(Lang *l, const char *code, size_t len, uint8_t *cls, uint32_t *size,
+                           uint16_t *pat, bool inner, int depth)
+{
+    if (l->lexer) {
+        uint8_t *own = SDL_calloc(len, 1);
+        if (!own) return;
+        l->lexer(code, len, own);
+        for (size_t k = 0; k < len; ++k) {
+            if (own[k] != HL_NONE) { cls[k] = own[k]; size[k] = 1; }
+        }
+        SDL_free(own);
+        return;
+    }
     uint8_t *classes = NULL;
     TSQuery *q = get_query(l, &classes);
     if (!q) return;
-
-    /* The live preview re-parses the whole document on every edit, but
-     * usually only one code block (if any) changed: reuse the others. */
-    const uint64_t key = cache_key(l, code, len);
-    if (cache_lookup(key, len, spans, count, cap)) return;
-    const uint32_t first = *count;
-
+    /* Injected: an inner capture as big as the outer one wins. */
+    if (inner) for (size_t k = 0; k < len; ++k) if (size[k] != UINT32_MAX) size[k]++;
     TSParser *parser = ts_parser_new();
     ts_parser_set_language(parser, l->language());
     TSTree *tree = ts_parser_parse_string(parser, NULL, code, (uint32_t)len);
     ts_parser_delete(parser);
     if (!tree) return;
-
-    /* Per byte: class, plus the size and pattern of the capture that set it.
-     * Smaller (inner) captures win; on equal size the earlier pattern wins. */
-    uint8_t *cls = SDL_calloc(len, 1);
-    uint32_t *size = SDL_malloc(len * sizeof(uint32_t));
-    uint16_t *pat = SDL_malloc(len * sizeof(uint16_t));
-    for (size_t i = 0; i < len; ++i) { size[i] = UINT32_MAX; pat[i] = UINT16_MAX; }
 
     TSQueryCursor *cur = ts_query_cursor_new();
     ts_query_cursor_exec(cur, q, ts_tree_root_node(tree));
@@ -372,8 +481,7 @@ void highlight_code(const char *lang, size_t lang_len, const char *code, size_t 
             if (b > len) b = (uint32_t)len;
             uint32_t sz = b - a;
             for (uint32_t k = a; k < b; ++k) {
-                if (sz < size[k] || (sz == size[k] && (l->last_wins ? m.pattern_index >= pat[k]
-                                                                   : m.pattern_index < pat[k]))) {
+                if (sz < size[k] || (sz == size[k] && (l->last_wins ? m.pattern_index >= pat[k] : m.pattern_index < pat[k]))) {
                     cls[k] = c;
                     size[k] = sz;
                     pat[k] = m.pattern_index;
@@ -382,7 +490,37 @@ void highlight_code(const char *lang, size_t lang_len, const char *code, size_t 
         }
     }
     ts_query_cursor_delete(cur);
+    inject(l, ts_tree_root_node(tree), code, len, cls, size, pat, depth);
     ts_tree_delete(tree);
+}
+
+void highlight_code(const char *lang, size_t lang_len, const char *code, size_t len,
+                    Span **spans, uint32_t *count, uint32_t *cap)
+{
+    if (len == 0 || len > (1u << 22)) return;
+    /* Info strings may carry extra words ("c title=x"); use the first. */
+    size_t n = 0;
+    while (n < lang_len && lang[n] != ' ' && lang[n] != '{' && lang[n] != ',') n++;
+    Lang *l = find_lang(lang, n);
+    if (!l) return;
+
+    /* The live preview re-parses the whole document on every edit, but
+     * usually only one code block (if any) changed: reuse the others. */
+    const uint64_t key = cache_key(l, code, len);
+    if (cache_lookup(key, len, spans, count, cap)) return;
+    const uint32_t first = *count;
+
+    uint8_t *cls = SDL_calloc(len, 1);
+    uint32_t *size = SDL_malloc(len * sizeof(uint32_t));
+    uint16_t *pat = SDL_malloc(len * sizeof(uint16_t));
+    if (!cls || !size || !pat) {
+        SDL_free(cls);
+        SDL_free(size);
+        SDL_free(pat);
+        return;
+    }
+    for (size_t i = 0; i < len; ++i) { size[i] = UINT32_MAX; pat[i] = UINT16_MAX; }
+    highlight_into(l, code, len, cls, size, pat, false, 0);
 
     /* Runs of the same class become spans. */
     size_t i = 0;
@@ -406,4 +544,84 @@ void highlight_code(const char *lang, size_t lang_len, const char *code, size_t 
     SDL_free(size);
     SDL_free(pat);
     cache_store(key, len, *spans + first, *count - first);
+}
+
+/* ------------------------------------------------------------ gherkin -- */
+
+static bool word_at(const char *t, size_t n, const char *w)
+{
+    size_t k = SDL_strlen(w);
+    return n >= k && SDL_strncmp(t, w, k) == 0;
+}
+
+/* Gherkin (Cucumber .feature files): keywords at the start of lines,
+ * Given / When / Then steps, @tags, # comments, "strings", <parameters>,
+ * numbers, | table | pipes and """ doc strings. English keywords only. */
+static void lex_gherkin(const char *code, size_t len, uint8_t *cls)
+{
+    static const char *const sections[] = {
+        "Scenario Outline:", "Scenario Template:", "Feature:", "Background:", "Scenario:", "Example:",
+        "Examples:", "Scenarios:", "Rule:", "Ability:", "Business Need:",
+    };
+    uint8_t step = HL_KEYWORD; /* And / But take the colour of the step before */
+    bool doc_string = false;
+    size_t i = 0;
+    while (i < len) {
+        size_t end = i;
+        while (end < len && code[end] != '\n') end++;
+        size_t p = i;
+        while (p < end && (code[p] == ' ' || code[p] == '\t')) p++;
+        const char *t = code + p;
+        const size_t n = end - p;
+        if (word_at(t, n, "\"\"\"") || word_at(t, n, "```")) {
+            for (size_t k = p; k < end; ++k) cls[k] = HL_STRING;
+            doc_string = !doc_string;
+        } else if (doc_string) {
+            for (size_t k = p; k < end; ++k) cls[k] = HL_STRING;
+        } else if (n && t[0] == '#') {
+            for (size_t k = p; k < end; ++k) cls[k] = HL_COMMENT;
+        } else {
+            size_t kw = 0;
+            for (size_t s = 0; s < SDL_arraysize(sections) && !kw; ++s)
+                if (word_at(t, n, sections[s])) kw = SDL_strlen(sections[s]);
+            uint8_t kc = HL_KEYWORD;
+            if (!kw) {
+                static const struct { const char *w; uint8_t c; } steps[] = {
+                    {"Given ", HL_KEYWORD}, {"When ", HL_FUNCTION}, {"Then ", HL_TYPE},
+                    {"And ", 0}, {"But ", 0}, {"* ", 0},
+                };
+                for (size_t s = 0; s < SDL_arraysize(steps) && !kw; ++s) {
+                    if (!word_at(t, n, steps[s].w)) continue;
+                    kw = SDL_strlen(steps[s].w) - 1;
+                    if (steps[s].c) step = steps[s].c;
+                    kc = step;
+                }
+            }
+            for (size_t k = 0; k < kw; ++k) cls[p + k] = kc;
+            for (size_t k = p + kw; k < end; ++k) {
+                const char c = code[k];
+                if (c == '@' && (k == p || code[k - 1] == ' ')) {
+                    while (k < end && code[k] != ' ') cls[k++] = HL_TYPE;
+                } else if (c == '"') {
+                    size_t q = k + 1;
+                    while (q < end && code[q] != '"') q++;
+                    for (size_t r = k; r <= q && r < end; ++r) cls[r] = HL_STRING;
+                    k = q;
+                } else if (c == '<') {
+                    size_t q = k + 1;
+                    while (q < end && code[q] != '>' && code[q] != ' ') q++;
+                    if (q < end && code[q] == '>') {
+                        for (size_t r = k; r <= q; ++r) cls[r] = HL_PARAMETER;
+                        k = q;
+                    }
+                } else if (c == '|') {
+                    cls[k] = HL_PUNCTUATION;
+                } else if (SDL_isdigit((unsigned char)c) && (k == 0 || !SDL_isalnum((unsigned char)code[k - 1]))) {
+                    while (k < end && (SDL_isdigit((unsigned char)code[k]) || code[k] == '.')) cls[k++] = HL_NUMBER;
+                    k--;
+                }
+            }
+        }
+        i = end + 1;
+    }
 }

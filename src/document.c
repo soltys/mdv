@@ -2,6 +2,8 @@
 #include "emoji.h"
 #include "fonts.h"
 #include "highlight.h"
+#include "math.h"
+#include "slug.h"
 #include "timing.h"
 
 #include <SDL3/SDL.h>
@@ -13,8 +15,8 @@ const TSLanguage *tree_sitter_markdown_inline(void);
 /* Inline content is collected during the block walk and parsed afterwards,
  * once all link reference definitions are known. */
 typedef struct Pending {
-    int block;            /* block index, or -1 for a table cell */
-    uint32_t cell;
+    int block;            /* block index (a cell's table) */
+    uint32_t cell;        /* 1 + index of the table cell, 0 = the block's own text */
     uint32_t raw, raw_len;
 } Pending;
 
@@ -38,6 +40,8 @@ typedef struct Builder {
     LinkDef *defs;
     uint32_t def_count, def_cap;
     uint8_t details;      /* <details> opened and not closed yet, for Block.details */
+    uint8_t div_depth;    /* open <div> / <p> / <center> tags of HTML blocks */
+    uint8_t center_from;  /* depth of the open align="center" one, 0 = none: blocks inside are centred */
 } Builder;
 
 #define GROW(arr, count, cap, init)                                       \
@@ -144,6 +148,7 @@ static Block *push_block(Builder *bd, BlockKind kind, TSNode n, Ctx *ctx)
     b->list_depth = ctx->list_depth;
     b->quote_depth = ctx->quote_depth;
     b->details = bd->details;
+    b->center = bd->center_from != 0;
     b->src_start = ts_node_start_byte(n);
     b->src_end = ts_node_end_byte(n);
     b->src_line = ts_node_start_point(n).row + 1;
@@ -229,6 +234,40 @@ static size_t count_tag(const char *t, size_t len, const char *tag)
     return n;
 }
 
+/* <div align="center"> on its own, Markdown blocks, then </div>: the
+ * blocks in between are centred (GitHub READMEs do this for logos and
+ * captions). Follows the open/close tags of div, p and center. */
+static void track_center(Builder *bd, const char *t, size_t len)
+{
+    static const char *const tags[] = {"div", "p", "center"};
+    for (size_t i = 0; i < len; ++i) {
+        if (t[i] != '<') continue;
+        const bool closing = i + 1 < len && t[i + 1] == '/';
+        const char *name = t + i + (closing ? 2 : 1);
+        const size_t left = len - (size_t)(name - t);
+        for (size_t k = 0; k < SDL_arraysize(tags); ++k) {
+            const size_t tl = SDL_strlen(tags[k]);
+            if (left < tl + 1 || SDL_strncasecmp(name, tags[k], tl) != 0) continue;
+            const char after = name[tl];
+            if (after != '>' && after != ' ' && after != '\t' && after != '\n' && after != '\r' && after != '/') continue;
+            if (closing) {
+                if (bd->div_depth && bd->div_depth == bd->center_from) bd->center_from = 0;
+                if (bd->div_depth) bd->div_depth--;
+                break;
+            }
+            size_t gt = (size_t)(name - t);
+            while (gt < len && t[gt] != '>') gt++;
+            if (gt > 0 && t[gt - 1] == '/') break; /* <div/> */
+            bool center = k == 2;
+            for (size_t q = (size_t)(name - t); q + 6 <= gt && !center; ++q)
+                center = SDL_strncasecmp(t + q, "center", 6) == 0;
+            if (bd->div_depth < 255) bd->div_depth++;
+            if (center && !bd->center_from) bd->center_from = bd->div_depth;
+            break;
+        }
+    }
+}
+
 /* Blocks after a <details> (its summary is in the same block) up to the
  * matching </details> are indented under the summary. */
 static void track_details(Builder *bd, const char *t, size_t len)
@@ -251,7 +290,7 @@ static void html_paragraph(Block *b, const char *t, size_t len)
     uint8_t level, center;
     html_block_info(t, len, &level, &center);
     b->html = 1;
-    b->center = center;
+    b->center |= center;
     if (level) {
         b->kind = BLOCK_HEADING;
         b->level = level;
@@ -303,8 +342,9 @@ static void add_html_block(Builder *bd, TSNode n, Ctx *ctx)
     Block *b = push_block(bd, level ? BLOCK_HEADING : BLOCK_PARAGRAPH, n, ctx);
     b->level = level;
     b->html = 1;
-    b->center = center;
+    b->center |= center;
     track_details(bd, doc->strings + begin, len32);
+    track_center(bd, doc->strings + begin, len32);
     b->text = begin;
     b->text_len = len32;
     add_pending(bd, doc->block_count - 1, 0, begin, len32);
@@ -427,8 +467,16 @@ static void walk_table(Builder *bd, TSNode n, Ctx *ctx)
             uint32_t s = ts_node_start_byte(cell), e = ts_node_end_byte(cell);
             while (s < e && (doc->source[s] == ' ' || doc->source[s] == '\t')) s++;
             while (e > s && (doc->source[e - 1] == ' ' || doc->source[e - 1] == '\t')) e--;
-            tc->text = str_add(doc, doc->source + s, e - s, &tc->text_len);
-            add_pending(bd, -1, doc->cell_count, tc->text, tc->text_len);
+            /* GFM: "\|" in a cell is a "|" that does not end the cell, even
+             * inside a code span ("`a \| b`" shows "a | b"); the backslash
+             * goes before the inline parse sees it. */
+            tc->text = str_begin(doc);
+            for (uint32_t p = s; p < e; ++p) {
+                if (doc->source[p] == '\\' && p + 1 < e && doc->source[p + 1] == '|') continue;
+                str_append(doc, doc->source + p, 1);
+            }
+            tc->text_len = str_end(doc, tc->text);
+            add_pending(bd, bi, doc->cell_count + 1, tc->text, tc->text_len);
             doc->cell_count++;
         }
         if (col > max_cols) max_cols = col;
@@ -511,13 +559,51 @@ static void mark_alert(Builder *bd, int first)
     b = &doc->blocks[first];
     for (uint32_t i = bd->pending_count; i-- > 0;) {
         Pending *p = &bd->pending[i];
-        if (p->block == first) {
+        if (p->block == first && !p->cell) {
             p->raw += k;
             p->raw_len -= k;
             break;
         }
     }
     for (int i = first; i < doc->block_count; ++i) doc->blocks[i].alert = (uint8_t)kind;
+}
+
+/* A paragraph that is only display math ($$ ... $$): centred. */
+static bool display_math(const char *t, size_t n)
+{
+    if (n < 5 || t[0] != '$' || t[1] != '$' || t[n - 1] != '$' || t[n - 2] != '$') return false;
+    for (size_t i = 2; i + 2 < n; ++i) if (t[i] == '$') return false;
+    return true;
+}
+
+/* ```math (GitHub's other way to write display math). */
+static bool fence_is_math(Document *doc, TSNode n)
+{
+    TSNode info = child_of_type(n, "info_string");
+    if (ts_node_is_null(info)) return false;
+    uint32_t a = ts_node_start_byte(info), e = ts_node_end_byte(info);
+    while (a < e && doc->source[a] == ' ') a++;
+    return e - a >= 4 && SDL_strncasecmp(doc->source + a, "math", 4) == 0 &&
+           (e - a == 4 || doc->source[a + 4] == ' ' || doc->source[a + 4] == '\r' || doc->source[a + 4] == '\n');
+}
+
+/* The fence's content becomes a centred paragraph "$$ ... $$". */
+static void add_math_block(Builder *bd, TSNode n, Ctx *ctx)
+{
+    Document *doc = bd->doc;
+    push_block(bd, BLOCK_PARAGRAPH, n, ctx);
+    const uint32_t begin = str_begin(doc);
+    str_append(doc, "$$", 2);
+    TSNode content = child_of_type(n, "code_fence_content");
+    if (!ts_node_is_null(content)) append_text(doc, content, true);
+    trim_trailing(doc, begin);
+    str_append(doc, "$$", 2);
+    const uint32_t len = str_end(doc, begin);
+    Block *b = &doc->blocks[doc->block_count - 1];
+    b->text = begin;
+    b->text_len = len;
+    b->center = 1;
+    add_pending(bd, doc->block_count - 1, 0, begin, len);
 }
 
 static void walk(Builder *bd, TSNode n, Ctx *ctx)
@@ -565,7 +651,13 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
         add_inline_block(bd, BLOCK_PARAGRAPH, n, ts_node_is_null(content) ? n : content, ctx);
         Block *b = &doc->blocks[doc->block_count - 1];
         html_paragraph(b, doc->strings + b->text, b->text_len);
-        if (b->html) track_details(bd, doc->strings + b->text, b->text_len);
+        if (b->html) {
+            track_details(bd, doc->strings + b->text, b->text_len);
+            track_center(bd, doc->strings + b->text, b->text_len);
+        }
+        else if (display_math(doc->strings + b->text, b->text_len)) b->center = 1;
+    } else if (is(n, "fenced_code_block") && fence_is_math(doc, n)) {
+        add_math_block(bd, n, ctx);
     } else if (is(n, "fenced_code_block")) {
         add_raw_block(bd, BLOCK_CODE, n, child_of_type(n, "code_fence_content"), ctx);
         TSNode info = child_of_type(n, "info_string");
@@ -610,6 +702,8 @@ static void walk(Builder *bd, TSNode n, Ctx *ctx)
  * to the document strings meanwhile) and copied out in one piece. */
 typedef struct Inl {
     Builder *bd;
+    int block;            /* the block being parsed (a cell's table) */
+    TSParser *parser;     /* the inline parser, for re-parsing text that is not math after all */
     const char *raw;      /* copy of the raw inline text being parsed */
     char *buf;
     size_t len, cap;
@@ -619,6 +713,8 @@ typedef struct Inl {
     uint32_t link, link_len;
     bool in_a;            /* the link is an inline HTML <a href> */
     uint16_t html_style;  /* ST_* from open inline HTML tags (<b>, <kbd>, <sub> ...) */
+    uint8_t colors[16];   /* open <span> / <font> tags: 1 + index into Document.colors, 0 = no colour */
+    uint8_t color_depth;
     bool want_break;      /* a block-level HTML tag ended a line: new line before more text */
 } Inl;
 
@@ -649,9 +745,13 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
         url = in->link;
         url_len = in->link_len;
     }
+    uint8_t color = 0;
+    for (int k = SDL_min(in->color_depth, (uint8_t)SDL_arraysize(in->colors)); k-- > 0 && !color;) color = in->colors[k];
+    if (color && !(style & (ST_LINK | ST_CODE))) style |= ST_COLOR;
+    else color = 0;
     if (doc->span_count > in->span_first) {
         Span *last = &doc->spans[doc->span_count - 1];
-        if (last->style == style && last->url == url && last->url_len == url_len &&
+        if (last->style == style && last->color == color && last->url == url && last->url_len == url_len &&
             last->start + last->len == start && !(style & ST_IMAGE)) {
             last->len += len;
             return;
@@ -667,6 +767,7 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
     s->url_len = url_len;
     s->href = href;
     s->href_len = href_len;
+    s->color = color;
 }
 
 /* A line break in the display text (hard break, <br>). */
@@ -722,13 +823,95 @@ static void emit_utf8(Inl *in, uint32_t cp, uint16_t style, uint32_t url, uint32
     emit(in, buf, n, style, url, url_len);
 }
 
+/* HTML named character references: the HTML 4 set, the common HTML5 ones
+ * (&check; &cross; &star; ...) and ASCII punctuation names. Sorted by
+ * name (byte order) for the binary search; names are case-sensitive. */
 static const struct { const char *name; uint32_t cp; } entities[] = {
-    {"amp", '&'}, {"lt", '<'}, {"gt", '>'}, {"quot", '"'}, {"apos", '\''},
-    {"nbsp", 0xA0}, {"copy", 0xA9}, {"reg", 0xAE}, {"trade", 0x2122},
-    {"mdash", 0x2014}, {"ndash", 0x2013}, {"hellip", 0x2026}, {"laquo", 0xAB},
-    {"raquo", 0xBB}, {"bull", 0x2022}, {"middot", 0xB7}, {"times", 0xD7},
-    {"rarr", 0x2192}, {"larr", 0x2190}, {"deg", 0xB0}, {"euro", 0x20AC},
+    {"AElig", 0xC6}, {"Aacute", 0xC1}, {"Acirc", 0xC2}, {"Agrave", 0xC0}, {"Alpha", 0x391},
+    {"Aring", 0xC5}, {"Atilde", 0xC3}, {"Auml", 0xC4}, {"Beta", 0x392}, {"Ccedil", 0xC7},
+    {"Chi", 0x3A7}, {"Copf", 0x2102}, {"Dagger", 0x2021}, {"Delta", 0x394}, {"ETH", 0xD0},
+    {"Eacute", 0xC9}, {"Ecirc", 0xCA}, {"Egrave", 0xC8}, {"Epsilon", 0x395}, {"Eta", 0x397},
+    {"Euml", 0xCB}, {"Gamma", 0x393}, {"Hat", 0x5E}, {"Iacute", 0xCD}, {"Icirc", 0xCE},
+    {"Igrave", 0xCC}, {"Iota", 0x399}, {"Iuml", 0xCF}, {"Kappa", 0x39A}, {"Lambda", 0x39B},
+    {"Mu", 0x39C}, {"NewLine", 0xA}, {"Nopf", 0x2115}, {"Ntilde", 0xD1}, {"Nu", 0x39D},
+    {"Oacute", 0xD3}, {"Ocirc", 0xD4}, {"Ograve", 0xD2}, {"Omega", 0x3A9}, {"Omicron", 0x39F},
+    {"Oslash", 0xD8}, {"Otilde", 0xD5}, {"Ouml", 0xD6}, {"Phi", 0x3A6}, {"Pi", 0x3A0},
+    {"Prime", 0x2033}, {"Psi", 0x3A8}, {"Qopf", 0x211A}, {"Rho", 0x3A1}, {"Ropf", 0x211D},
+    {"Sigma", 0x3A3}, {"THORN", 0xDE}, {"Tau", 0x3A4}, {"Theta", 0x398}, {"Uacute", 0xDA},
+    {"Ucirc", 0xDB}, {"Ugrave", 0xD9}, {"Upsilon", 0x3A5}, {"Uuml", 0xDC}, {"Xi", 0x39E},
+    {"Yacute", 0xDD}, {"Zeta", 0x396}, {"Zopf", 0x2124}, {"aacute", 0xE1}, {"acirc", 0xE2},
+    {"acute", 0xB4}, {"aelig", 0xE6}, {"agrave", 0xE0}, {"alpha", 0x3B1}, {"amp", 0x26},
+    {"and", 0x2227}, {"ang", 0x2220}, {"angst", 0xC5}, {"apos", 0x27}, {"approx", 0x2248},
+    {"aring", 0xE5}, {"ast", 0x2A}, {"asymp", 0x2248}, {"atilde", 0xE3}, {"auml", 0xE4},
+    {"bdquo", 0x201E}, {"beta", 0x3B2}, {"bigstar", 0x2605}, {"blacksquare", 0x25AA},
+    {"brvbar", 0xA6}, {"bsol", 0x5C}, {"bull", 0x2022}, {"cap", 0x2229}, {"ccedil", 0xE7},
+    {"cedil", 0xB8}, {"cent", 0xA2}, {"centerdot", 0xB7}, {"check", 0x2713}, {"checkmark", 0x2713},
+    {"chi", 0x3C7}, {"cir", 0x25CB}, {"circ", 0x2C6}, {"clubs", 0x2663}, {"colon", 0x3A},
+    {"comma", 0x2C}, {"commat", 0x40}, {"compfn", 0x2218}, {"cong", 0x2245}, {"copy", 0xA9},
+    {"crarr", 0x21B5}, {"cross", 0x2717}, {"cup", 0x222A}, {"curren", 0xA4}, {"dArr", 0x21D3},
+    {"dagger", 0x2020}, {"darr", 0x2193}, {"dash", 0x2010}, {"deg", 0xB0}, {"delta", 0x3B4},
+    {"diams", 0x2666}, {"div", 0xF7}, {"divide", 0xF7}, {"dollar", 0x24}, {"downarrow", 0x2193},
+    {"eacute", 0xE9}, {"ecirc", 0xEA}, {"egrave", 0xE8}, {"empty", 0x2205}, {"emsp", 0x2003},
+    {"emsp13", 0x2004}, {"emsp14", 0x2005}, {"ensp", 0x2002}, {"epsilon", 0x3B5}, {"equals", 0x3D},
+    {"equiv", 0x2261}, {"eta", 0x3B7}, {"eth", 0xF0}, {"euml", 0xEB}, {"euro", 0x20AC},
+    {"excl", 0x21}, {"exist", 0x2203}, {"female", 0x2640}, {"flat", 0x266D}, {"forall", 0x2200},
+    {"frac12", 0xBD}, {"frac14", 0xBC}, {"frac34", 0xBE}, {"frasl", 0x2044}, {"frown", 0x2322},
+    {"gamma", 0x3B3}, {"ge", 0x2265}, {"geq", 0x2265}, {"grave", 0x60}, {"gt", 0x3E},
+    {"hArr", 0x21D4}, {"hairsp", 0x200A}, {"harr", 0x2194}, {"hearts", 0x2665}, {"hellip", 0x2026},
+    {"horbar", 0x2015}, {"hyphen", 0x2010}, {"iacute", 0xED}, {"icirc", 0xEE}, {"iexcl", 0xA1},
+    {"igrave", 0xEC}, {"infin", 0x221E}, {"int", 0x222B}, {"iota", 0x3B9},
+    {"iquest", 0xBF}, {"isin", 0x2208}, {"iuml", 0xEF}, {"kappa", 0x3BA}, {"lArr", 0x21D0},
+    {"lambda", 0x3BB}, {"lang", 0x27E8}, {"laquo", 0xAB}, {"larr", 0x2190}, {"lbrace", 0x7B},
+    {"lbrack", 0x5B}, {"lceil", 0x2308}, {"lcub", 0x7B}, {"ldquo", 0x201C}, {"ldquor", 0x201E},
+    {"le", 0x2264}, {"leftarrow", 0x2190}, {"leftrightarrow", 0x2194}, {"leq", 0x2264},
+    {"lfloor", 0x230A}, {"lowast", 0x2217}, {"lowbar", 0x5F}, {"loz", 0x25CA}, {"lpar", 0x28},
+    {"lrm", 0x200E}, {"lsaquo", 0x2039}, {"lsqb", 0x5B}, {"lsquo", 0x2018}, {"lsquor", 0x201A},
+    {"lt", 0x3C}, {"macr", 0xAF}, {"male", 0x2642}, {"marker", 0x25AE}, {"mdash", 0x2014},
+    {"micro", 0xB5}, {"mid", 0x2223}, {"middot", 0xB7}, {"minus", 0x2212}, {"mnplus", 0x2213},
+    {"mu", 0x3BC}, {"nabla", 0x2207}, {"natural", 0x266E}, {"nbsp", 0xA0}, {"ndash", 0x2013},
+    {"ne", 0x2260}, {"neq", 0x2260}, {"nexist", 0x2204}, {"ni", 0x220B}, {"nmid", 0x2224},
+    {"not", 0xAC}, {"notin", 0x2209}, {"nsub", 0x2284}, {"ntilde", 0xF1}, {"nu", 0x3BD},
+    {"num", 0x23}, {"numsp", 0x2007}, {"oacute", 0xF3}, {"ocirc", 0xF4}, {"ograve", 0xF2},
+    {"ohm", 0x2126}, {"oline", 0x203E}, {"omega", 0x3C9}, {"omicron", 0x3BF}, {"oplus", 0x2295},
+    {"or", 0x2228}, {"ordf", 0xAA}, {"ordm", 0xBA}, {"oslash", 0xF8}, {"otilde", 0xF5},
+    {"otimes", 0x2297}, {"ouml", 0xF6}, {"para", 0xB6}, {"parallel", 0x2225}, {"part", 0x2202},
+    {"percnt", 0x25}, {"period", 0x2E}, {"permil", 0x2030}, {"perp", 0x22A5}, {"phi", 0x3C6},
+    {"phone", 0x260E}, {"pi", 0x3C0}, {"piv", 0x3D6}, {"plus", 0x2B}, {"plusmn", 0xB1},
+    {"pm", 0xB1}, {"pound", 0xA3}, {"prime", 0x2032}, {"prod", 0x220F}, {"prop", 0x221D},
+    {"psi", 0x3C8}, {"puncsp", 0x2008}, {"quest", 0x3F}, {"quot", 0x22}, {"rArr", 0x21D2},
+    {"radic", 0x221A}, {"rang", 0x27E9}, {"raquo", 0xBB}, {"rarr", 0x2192}, {"rbrace", 0x7D},
+    {"rbrack", 0x5D}, {"rceil", 0x2309}, {"rcub", 0x7D}, {"rdquo", 0x201D}, {"rdquor", 0x201D},
+    {"rect", 0x25AD}, {"reg", 0xAE}, {"rfloor", 0x230B}, {"rho", 0x3C1}, {"rightarrow", 0x2192},
+    {"rlm", 0x200F}, {"rpar", 0x29}, {"rsaquo", 0x203A}, {"rsqb", 0x5D}, {"rsquo", 0x2019},
+    {"rsquor", 0x2019}, {"sbquo", 0x201A}, {"sdot", 0x22C5}, {"sect", 0xA7}, {"semi", 0x3B},
+    {"setminus", 0x2216}, {"sharp", 0x266F}, {"shy", 0xAD}, {"sigma", 0x3C3}, {"sigmaf", 0x3C2},
+    {"sim", 0x223C}, {"smile", 0x2323}, {"sol", 0x2F}, {"spades", 0x2660}, {"squ", 0x25A1},
+    {"square", 0x25A1}, {"squf", 0x25AA}, {"star", 0x2606}, {"starf", 0x2605}, {"sub", 0x2282},
+    {"sube", 0x2286}, {"sum", 0x2211}, {"sung", 0x266A}, {"sup", 0x2283}, {"sup1", 0xB9},
+    {"sup2", 0xB2}, {"sup3", 0xB3}, {"supe", 0x2287}, {"szlig", 0xDF}, {"tab", 0x9}, {"tau", 0x3C4},
+    {"there4", 0x2234}, {"theta", 0x3B8}, {"thetasym", 0x3D1}, {"thinsp", 0x2009}, {"thorn", 0xFE},
+    {"tilde", 0x2DC}, {"times", 0xD7}, {"trade", 0x2122}, {"trie", 0x225C}, {"uArr", 0x21D1},
+    {"uacute", 0xFA}, {"uarr", 0x2191}, {"ucirc", 0xFB}, {"ugrave", 0xF9}, {"uml", 0xA8},
+    {"uparrow", 0x2191}, {"upsih", 0x3D2}, {"upsilon", 0x3C5}, {"uuml", 0xFC},
+    {"varnothing", 0x2205}, {"verbar", 0x7C}, {"vert", 0x7C}, {"xi", 0x3BE}, {"yacute", 0xFD},
+    {"yen", 0xA5}, {"yuml", 0xFF}, {"zeta", 0x3B6}, {"zwj", 0x200D}, {"zwnj", 0x200C},
 };
+
+/* Code point of the entity name[0, n), 0 if unknown. */
+static uint32_t entity_lookup(const char *name, size_t n)
+{
+    size_t lo = 0, hi = SDL_arraysize(entities);
+    while (lo < hi) {
+        const size_t mid = (lo + hi) / 2;
+        const char *e = entities[mid].name;
+        int c = SDL_strncmp(e, name, n);
+        if (c == 0 && e[n] != 0) c = 1;
+        if (c == 0) return entities[mid].cp;
+        if (c < 0) lo = mid + 1;
+        else hi = mid;
+    }
+    return 0;
+}
 
 static bool lookup_def(Builder *bd, const char *label, size_t n, uint32_t *url, uint32_t *url_len)
 {
@@ -806,6 +989,90 @@ static uint16_t html_number(const char *t, uint32_t s, uint32_t e, const char *a
     return (uint16_t)v;
 }
 
+static void add_anchor(Document *doc, int block, const char *name, size_t n)
+{
+    GROW(doc->anchors, doc->anchor_count, doc->anchor_cap, 16);
+    DocAnchor *a = &doc->anchors[doc->anchor_count++];
+    a->name = str_add(doc, name, n, &a->name_len);
+    a->block = block;
+}
+
+/* "red", "#f00", "#ff0000", "rgb(255, 0, 0)": RGBA, 0 if not understood. */
+static uint32_t css_color(const char *v, size_t n)
+{
+    while (n && SDL_isspace((unsigned char)*v)) { v++; n--; }
+    while (n && (SDL_isspace((unsigned char)v[n - 1]) || v[n - 1] == ';')) n--;
+    if (n == 0) return 0;
+    if (v[0] == '#') {
+        uint32_t x = 0;
+        for (size_t i = 1; i < n; ++i) {
+            const char c = v[i];
+            const int d = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
+            if (d < 0) return 0;
+            x = x * 16 + (uint32_t)d;
+        }
+        if (n == 4) return ((x >> 8 & 15) * 0x11u) << 24 | ((x >> 4 & 15) * 0x11u) << 16 | ((x & 15) * 0x11u) << 8 | 0xFF;
+        if (n == 7) return x << 8 | 0xFF;
+        return 0;
+    }
+    if (n > 4 && SDL_strncasecmp(v, "rgb", 3) == 0) {
+        uint32_t c[3] = {0}, k = 0;
+        size_t i = 3;
+        while (i < n && v[i] != '(') i++;
+        for (; i < n && k < 3; ++i) {
+            if (!SDL_isdigit((unsigned char)v[i])) continue;
+            uint32_t x = 0;
+            while (i < n && SDL_isdigit((unsigned char)v[i])) x = x * 10 + (uint32_t)(v[i++] - '0');
+            c[k++] = SDL_min(x, 255u);
+        }
+        return k == 3 ? c[0] << 24 | c[1] << 16 | c[2] << 8 | 0xFF : 0;
+    }
+    static const struct { const char *name; uint32_t rgb; } named[] = {
+        {"black", 0x000000}, {"white", 0xFFFFFF}, {"red", 0xFF0000}, {"green", 0x008000}, {"blue", 0x0000FF},
+        {"yellow", 0xFFFF00}, {"orange", 0xFFA500}, {"purple", 0x800080}, {"gray", 0x808080}, {"grey", 0x808080},
+        {"silver", 0xC0C0C0}, {"maroon", 0x800000}, {"olive", 0x808000}, {"lime", 0x00FF00}, {"aqua", 0x00FFFF},
+        {"cyan", 0x00FFFF}, {"teal", 0x008080}, {"navy", 0x000080}, {"fuchsia", 0xFF00FF}, {"magenta", 0xFF00FF},
+        {"pink", 0xFFC0CB}, {"brown", 0xA52A2A}, {"gold", 0xFFD700}, {"darkred", 0x8B0000}, {"darkgreen", 0x006400},
+        {"darkblue", 0x00008B}, {"darkorange", 0xFF8C00}, {"crimson", 0xDC143C}, {"orangered", 0xFF4500},
+        {"tomato", 0xFF6347}, {"limegreen", 0x32CD32}, {"forestgreen", 0x228B22}, {"seagreen", 0x2E8B57},
+        {"royalblue", 0x4169E1}, {"steelblue", 0x4682B4}, {"dodgerblue", 0x1E90FF}, {"violet", 0xEE82EE},
+        {"indigo", 0x4B0082}, {"darkgray", 0xA9A9A9}, {"darkgrey", 0xA9A9A9}, {"lightgray", 0xD3D3D3},
+        {"lightgrey", 0xD3D3D3}, {"goldenrod", 0xDAA520}, {"chocolate", 0xD2691E}, {"salmon", 0xFA8072},
+    };
+    for (size_t i = 0; i < SDL_arraysize(named); ++i) {
+        if (SDL_strlen(named[i].name) == n && SDL_strncasecmp(v, named[i].name, n) == 0) return named[i].rgb << 8 | 0xFF;
+    }
+    return 0;
+}
+
+/* The text colour of <span style="color: x"> or <font color="x">: 1 + an
+ * index into doc->colors, 0 for none. */
+static uint8_t html_color(Document *doc, const char *t, uint32_t s, uint32_t e, bool font)
+{
+    uint32_t vs = 0, ve = 0, rgba = 0;
+    if (font) {
+        if (html_attr(t, s, e, "color", &vs, &ve)) rgba = css_color(t + vs, ve - vs);
+    } else if (html_attr(t, s, e, "style", &vs, &ve)) {
+        /* "font-size: 90%; color: red" (not background-color) */
+        for (uint32_t k = vs; k + 5 <= ve; ++k) {
+            if (SDL_strncasecmp(t + k, "color", 5) != 0) continue;
+            if (k > vs && (t[k - 1] == '-' || SDL_isalnum((unsigned char)t[k - 1]))) continue;
+            uint32_t q = k + 5;
+            while (q < ve && SDL_isspace((unsigned char)t[q])) q++;
+            if (q >= ve || t[q] != ':') continue;
+            uint32_t end = ++q;
+            while (end < ve && t[end] != ';') end++;
+            rgba = css_color(t + q, end - q);
+            break;
+        }
+    }
+    if (!rgba) return 0;
+    for (uint32_t i = 0; i < doc->color_count; ++i) if (doc->colors[i] == rgba) return (uint8_t)(i + 1);
+    if (doc->color_count >= SDL_arraysize(doc->colors)) return 0;
+    doc->colors[doc->color_count++] = rgba;
+    return (uint8_t)doc->color_count;
+}
+
 /* Inline HTML <a href="..."> ... </a>: the text between is a link. */
 static void html_anchor(Inl *in, uint32_t s, uint32_t e, bool closing)
 {
@@ -845,8 +1112,25 @@ static void html_tag(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint32_t u
         "blockquote", "center", "section", "article", "header", "footer", "figure", "figcaption",
         "h1", "h2", "h3", "h4", "h5", "h6", "hr", "picture",
     };
+    if (!closing) { /* jump targets: <a name="x">, id="x" on any tag */
+        uint32_t vs = 0, ve = 0;
+        if ((SDL_strcmp(name, "a") == 0 && html_attr(t, s, e, "name", &vs, &ve) && ve > vs) ||
+            (html_attr(t, s, e, "id", &vs, &ve) && ve > vs)) {
+            add_anchor(in->bd->doc, in->block, t + vs, ve - vs);
+        }
+    }
     if (SDL_strcmp(name, "a") == 0) {
         html_anchor(in, s, e, closing);
+        return;
+    }
+    if (SDL_strcmp(name, "span") == 0 || SDL_strcmp(name, "font") == 0) {
+        if (closing) {
+            if (in->color_depth) in->color_depth--;
+        } else if (t[e - 2] != '/') {
+            const uint8_t c = html_color(in->bd->doc, t, s, e, name[0] == 'f');
+            if (in->color_depth < SDL_arraysize(in->colors)) in->colors[in->color_depth] = c;
+            if (in->color_depth < 255) in->color_depth++;
+        }
         return;
     }
     if (SDL_strcmp(name, "br") == 0) {
@@ -906,6 +1190,55 @@ static void node_range(TSNode n, uint32_t *s, uint32_t *e)
 {
     *s = ts_node_start_byte(n);
     *e = ts_node_end_byte(n);
+}
+
+/* in->raw[s, e) parsed again on its own and emitted. */
+static void emit_reparsed(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint32_t url, uint32_t url_len)
+{
+    if (e <= s) return;
+    TSTree *tree = in->parser ? ts_parser_parse_string(in->parser, NULL, in->raw + s, e - s) : NULL;
+    if (!tree) {
+        emit(in, in->raw + s, e - s, style, url, url_len);
+        return;
+    }
+    const char *saved = in->raw;
+    in->raw = saved + s;
+    emit_children(in, ts_tree_root_node(tree), style, url, url_len);
+    in->raw = saved;
+    ts_tree_delete(tree);
+}
+
+typedef struct MathSink {
+    Inl *in;
+    uint16_t style;
+    uint32_t url, url_len;
+} MathSink;
+
+static void math_sink(void *ud, const char *s, size_t n, uint16_t style)
+{
+    MathSink *m = ud;
+    if (n == 1 && s[0] == '\n') emit_break(m->in, m->style, m->url, m->url_len);
+    else emit(m->in, s, n, (uint16_t)(m->style | style | ST_MATH), m->url, m->url_len);
+}
+
+/* $x$, $$x$$: LaTeX math as text (math.c). A $...$ that GitHub would not
+ * take as math ("$env:PATH and $x", "costs $5 and $10") is text: its first
+ * "$" is literal and the rest is parsed again, so a later "$" can still
+ * start math. */
+static void emit_math(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)
+{
+    uint32_t s, e;
+    node_range(n, &s, &e);
+    uint32_t d = 0;
+    while (s + d < e && in->raw[s + d] == '$') d++;
+    const bool display = d >= 2;
+    if (d == 0 || e - s <= 2 * d || (!display && !math_inline_ok(in->raw + s, e - s, d, in->raw[e]))) {
+        emit(in, in->raw + s, d ? d : 1, style, url, url_len);
+        emit_reparsed(in, s + (d ? d : 1), e, style, url, url_len);
+        return;
+    }
+    MathSink sink = {in, style, url, url_len};
+    math_render(in->raw + s + d, e - s - 2 * d, display, math_sink, &sink);
 }
 
 static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)
@@ -1009,13 +1342,9 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
     } else if (is(n, "entity_reference")) {
         const char *name = in->raw + s + 1;
         size_t nl = e - s >= 2 ? e - s - 2 : 0;
-        for (size_t i = 0; i < SDL_arraysize(entities); ++i) {
-            if (SDL_strlen(entities[i].name) == nl && SDL_memcmp(entities[i].name, name, nl) == 0) {
-                emit_utf8(in, entities[i].cp, style, url, url_len);
-                return;
-            }
-        }
-        emit(in, in->raw + s, e - s, style, url, url_len);
+        const uint32_t cp = entity_lookup(name, nl);
+        if (cp) emit_utf8(in, cp, style, url, url_len);
+        else emit(in, in->raw + s, e - s, style, url, url_len); /* unknown: shown as written */
     } else if (is(n, "numeric_character_reference")) {
         const char *p = in->raw + s + 2; /* after &# */
         uint32_t cp = 0;
@@ -1027,11 +1356,11 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
             else cp = cp * 10 + (uint32_t)(c - '0');
         }
         emit_utf8(in, cp && cp < 0x110000 ? cp : 0xFFFD, style, url, url_len);
-    } else if (ts_node_child_count(n) > 0 && !is(n, "latex_block")) {
+    } else if (is(n, "latex_block")) {
+        emit_math(in, n, style, url, url_len);
+    } else if (ts_node_child_count(n) > 0) {
         (void)t;
         emit_children(in, n, style, url, url_len);
-    } else if (is(n, "latex_block")) {
-        emit(in, in->raw + s, e - s, style | ST_CODE, url, url_len);
     } else {
         emit(in, in->raw + s, e - s, style, url, url_len);
     }
@@ -1240,7 +1569,7 @@ static void link_bare_urls(Document *doc, uint32_t text, uint32_t n, uint32_t sp
 }
 
 /* Parses one inline text; produces display text + spans. */
-static void process_inline(Builder *bd, TSParser *parser, uint32_t raw, uint32_t raw_len,
+static void process_inline(Builder *bd, TSParser *parser, int block, uint32_t raw, uint32_t raw_len,
                            uint32_t *text, uint32_t *text_len, uint32_t *span_first, uint32_t *span_count)
 {
     Document *doc = bd->doc;
@@ -1249,7 +1578,7 @@ static void process_inline(Builder *bd, TSParser *parser, uint32_t raw, uint32_t
     SDL_memcpy(copy, doc->strings + raw, raw_len);
     copy[raw_len] = 0;
 
-    Inl in = {.bd = bd, .raw = copy, .span_first = doc->span_count};
+    Inl in = {.bd = bd, .block = block, .raw = copy, .span_first = doc->span_count, .parser = parser};
     TSTree *tree = ts_parser_parse_string(parser, NULL, copy, raw_len);
     if (tree) {
         emit_children(&in, ts_tree_root_node(tree), 0, 0, 0);
@@ -1508,6 +1837,115 @@ static void link_urls(Document *doc)
     }
 }
 
+/* ------------------------------------------------- [[_TOC_]] -- */
+
+/* The paragraph is the Azure DevOps wiki marker [[_TOC_]] alone. */
+static bool is_toc_marker(const Document *doc, const Block *b)
+{
+    if (b->kind != BLOCK_PARAGRAPH || b->html || b->marker_len) return false;
+    uint32_t a = b->src_start, e = b->src_end;
+    while (a < e && SDL_isspace((unsigned char)doc->source[a])) a++;
+    while (e > a && SDL_isspace((unsigned char)doc->source[e - 1])) e--;
+    return e - a == 9 && SDL_strncasecmp(doc->source + a, "[[_TOC_]]", 9) == 0;
+}
+
+/* [[_TOC_]] becomes a nested list of links to the document's headings
+ * (anchors as in outline.c: GitHub slugs, -1, -2 for repeats). */
+static void build_toc(Document *doc)
+{
+    int markers = 0, headings = 0, min_level = 6;
+    for (int i = 0; i < doc->block_count; ++i) {
+        const Block *b = &doc->blocks[i];
+        if (b->kind == BLOCK_HEADING) {
+            headings++;
+            if (b->level < min_level) min_level = b->level;
+        } else if (is_toc_marker(doc, b)) {
+            markers++;
+        }
+    }
+    if (markers == 0) return;
+    /* Anchors of all headings first, in document order. */
+    uint32_t *url = SDL_calloc((size_t)(headings ? headings : 1), sizeof(uint32_t) * 2);
+    char **slugs = SDL_calloc((size_t)(headings ? headings : 1), sizeof(char *));
+    const int alloc = doc->block_count + markers * headings + 1;
+    Block *out = SDL_malloc(sizeof(Block) * (size_t)alloc);
+    int *shift = SDL_calloc((size_t)doc->block_count + 1, sizeof(int));
+    if (!url || !slugs || !out || !shift) {
+        SDL_free(url); SDL_free(slugs); SDL_free(out); SDL_free(shift);
+        return;
+    }
+    int h = 0;
+    for (int i = 0; i < doc->block_count; ++i) {
+        const Block *b = &doc->blocks[i];
+        if (b->kind != BLOCK_HEADING) continue;
+        char *base = slug_from_title(document_str(doc, b->text), b->text_len);
+        char *slug = base;
+        for (int k = 1; slug; ++k) {
+            bool taken = false;
+            for (int j = 0; j < h && !taken; ++j) taken = slugs[j] && SDL_strcmp(slugs[j], slug) == 0;
+            if (!taken) break;
+            if (slug != base) SDL_free(slug);
+            slug = NULL;
+            SDL_asprintf(&slug, "%s-%d", base, k);
+        }
+        if (slug != base) SDL_free(base);
+        slugs[h] = slug;
+        const uint32_t off = str_begin(doc);
+        str_append(doc, "#", 1);
+        if (slug) str_append(doc, slug, SDL_strlen(slug));
+        url[2 * h] = off;
+        url[2 * h + 1] = str_end(doc, off);
+        h++;
+    }
+    static const char bullet[] = "\xE2\x80\xA2";
+    int n = 0;
+    for (int i = 0; i < doc->block_count; ++i) {
+        const Block *b = &doc->blocks[i];
+        shift[i] = n - i;
+        if (!is_toc_marker(doc, b)) { out[n++] = *b; continue; }
+        h = 0;
+        for (int j = 0; j < doc->block_count; ++j) {
+            const Block *hb = &doc->blocks[j];
+            if (hb->kind != BLOCK_HEADING) continue;
+            Block *t = &out[n++];
+            *t = *b;
+            t->list_depth = (uint8_t)SDL_min(b->list_depth + hb->level - min_level + 1, 255);
+            t->marker = str_add(doc, bullet, sizeof(bullet) - 1, &t->marker_len);
+            /* Title on one line, as one link. */
+            t->text = str_begin(doc);
+            const char *title = document_str(doc, hb->text);
+            for (uint32_t k = 0; k < hb->text_len; ++k) {
+                char c = title[k] == '\n' ? ' ' : title[k];
+                str_append(doc, &c, 1);
+            }
+            t->text_len = str_end(doc, t->text);
+            GROW(doc->spans, doc->span_count, doc->span_cap, 256);
+            Span *sp = &doc->spans[doc->span_count];
+            SDL_zerop(sp);
+            sp->len = t->text_len;
+            sp->style = ST_LINK;
+            sp->url = url[2 * h];
+            sp->url_len = url[2 * h + 1];
+            t->span_first = doc->span_count++;
+            t->span_count = 1;
+            h++;
+        }
+    }
+    shift[doc->block_count] = n - doc->block_count;
+    for (uint32_t k = 0; k < doc->anchor_count; ++k) {
+        int bi = doc->anchors[k].block;
+        if (bi >= 0 && bi <= doc->block_count) doc->anchors[k].block = bi + shift[bi];
+    }
+    SDL_free(doc->blocks);
+    doc->blocks = out;
+    doc->block_count = n;
+    doc->block_cap = alloc;
+    for (int j = 0; j < headings; ++j) SDL_free(slugs[j]);
+    SDL_free(slugs);
+    SDL_free(url);
+    SDL_free(shift);
+}
+
 static Document *parse(Document *doc)
 {
     if (doc->source_len > UINT32_MAX / 4) {
@@ -1538,7 +1976,7 @@ static Document *parse(Document *doc)
         return doc;
     }
 
-    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0, 0};
+    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0, 0, 0, 0};
     Ctx ctx = {0};
     walk(&bd, ts_tree_root_node(tree), &ctx);
     ts_tree_delete(tree);
@@ -1549,15 +1987,15 @@ static Document *parse(Document *doc)
     for (uint32_t i = 0; i < bd.pending_count; ++i) {
         Pending *p = &bd.pending[i];
         uint32_t text, len, sf, sc;
-        process_inline(&bd, parser, p->raw, p->raw_len, &text, &len, &sf, &sc);
-        if (p->block >= 0) {
+        process_inline(&bd, parser, p->block, p->raw, p->raw_len, &text, &len, &sf, &sc);
+        if (!p->cell) {
             Block *b = &doc->blocks[p->block];
             b->text = text;
             b->text_len = len;
             b->span_first = sf;
             b->span_count = sc;
         } else {
-            TableCell *c = &doc->cells[p->cell];
+            TableCell *c = &doc->cells[p->cell - 1];
             c->text = text;
             c->text_len = len;
             c->span_first = sf;
@@ -1568,14 +2006,27 @@ static Document *parse(Document *doc)
     TIMING_MARK("inline parse (%u runs)", bd.pending_count);
 
     /* HTML blocks that showed nothing (<details>, </details>, a lone tag). */
+    /* An anchor in a dropped block (<a name="x"></a> alone) points at the
+     * next block that is kept: usually the heading below it. */
     int kept = 0;
+    int *remap = doc->anchor_count ? SDL_malloc(sizeof(int) * (size_t)(doc->block_count + 1)) : NULL;
     for (int i = 0; i < doc->block_count; ++i) {
         const Block *b = &doc->blocks[i];
+        if (remap) remap[i] = kept;
         if (b->html && b->text_len == 0 && !b->marker_len) continue;
         doc->blocks[kept++] = *b;
     }
+    if (remap) {
+        for (uint32_t k = 0; k < doc->anchor_count; ++k) {
+            DocAnchor *a = &doc->anchors[k];
+            a->block = a->block >= 0 && a->block < doc->block_count ? remap[a->block] : 0;
+            if (a->block >= kept) a->block = kept > 0 ? kept - 1 : 0;
+        }
+        SDL_free(remap);
+    }
     doc->block_count = kept;
 
+    build_toc(doc);
     highlight_blocks(doc);
     TIMING_MARK("highlighting merged");
     link_urls(doc);
@@ -1614,6 +2065,7 @@ void document_free(Document *doc)
     SDL_free(doc->blocks);
     SDL_free(doc->spans);
     SDL_free(doc->cells);
+    SDL_free(doc->anchors);
     SDL_free(doc->error);
     SDL_free(doc);
 }

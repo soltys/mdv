@@ -169,6 +169,20 @@ aliases:
 - Fenced ` ```yaml ` / ` ```yml ` blocks are highlighted the same way.
 - TOML front matter (`+++`) is hidden.
 
+## Table of contents
+
+A paragraph that is only `[[_TOC_]]` (the Azure DevOps wiki marker) becomes
+a nested list of links to every heading of the file, indented by heading
+level. Each entry jumps to its heading, like the outline panel
+(`Ctrl+Shift+T`):
+
+```markdown
+[[_TOC_]]
+
+# Overview
+## Install
+```
+
 ## Headings
 
 # Heading 1
@@ -189,6 +203,12 @@ Plain text, *italic*, _also italic_, **bold**, __also bold__, ***bold italic***,
 Escapes: \*not italic\*, \`not code\`, \# not a heading.
 
 Entities: &copy; &amp; &lt;tag&gt; &mdash; &hellip; &#8364; &#x1F600;
+&check; &cross; &larr; &rarr; &le; &ge; &plusmn; &Omega; &frac12; &laquo;&nbsp;&raquo;,
+and spaces: a&ensp;b&emsp;c&thinsp;d. mdv knows the HTML 4 names and the
+common HTML5 ones; an unknown `&name;` stays as written.
+
+Text that only looks like HTML stays text: <HIGH / LOW>, <value, to be added>,
+{{placeholder}}.
 
 A line ending with a backslash\
 breaks here, and so does one ending with two spaces  
@@ -213,11 +233,29 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 
 - In-page anchor: [jump to the tables](#tables), or [back to the top](#mdv-feature-tour-)
 - Anchor in another file: [README's usage section](../README.md#-usage)
+- HTML anchor: [jump to the HTML section's target](#html-target), an `<a name="...">`
+  or any tag's `id="..."` further down
+- From the repository root: [README](/README.md) (the folder that holds `.git`,
+  as on GitHub and Azure DevOps)
+- A source file at a line: [main.c, line 42](../src/main.c#L42)
+- A folder: [the art folder](../art/)
 
 Click a link in the preview to open it: web, `mailto:` and other `scheme:` links
 open in their default app, `www.` links in the browser. Links to `.md` files open in mdv, and
 `#anchors` jump to the heading with that GitHub-style anchor (lower case,
-punctuation dropped, spaces as hyphens). `Alt+Left` comes back.
+punctuation dropped, spaces as hyphens, `-1`, `-2` for repeated titles) or
+to an HTML `<a name>` / `id`. `Alt+Left` comes back.
+
+- A link that starts with `/` is read from the repository root: the nearest
+  folder above the file that holds `.git` (without one, from the drive root).
+  Images work the same way.
+- `file.cs#L45` (also `#L45-L50`) opens the file in Neovim at that line, in
+  a console window of its own; without Neovim on `PATH` the file opens in
+  its default app.
+- A link to a folder opens its `README.md` in mdv, or the folder in
+  Explorer when it has none.
+- Other files (`.cs`, `.json`, `.ps1`, ...) open in their default app.
+
 Resting the mouse on a link shows where it goes in the preview's bottom-left
 corner, like a browser's status bubble (bottom right while the mouse is near
 that corner).
@@ -231,6 +269,29 @@ Emoji use Noto Color Emoji, in the preview and in the editor:
 - Sequences: 👨‍👩‍👧 🧑‍💻 🏳️‍🌈
 - Flags: 🇵🇱 🇺🇦 🇪🇺
 - Keycaps: 1️⃣ #️⃣
+
+## Math
+
+LaTeX math between dollar signs, as on GitHub: inline $x_1$, $\Delta_{y}$,
+$a \le b$, $e^{i\pi} + 1 = 0$, $\sqrt{x^2 + y^2}$ and $\alpha \in \mathbb{R}$,
+and display math on its own lines, centred:
+
+$$
+\frac{y_2 - y_1}{x_2 - x_1} \ge 1
+$$
+
+```math
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+```
+
+mdv draws math as text, not as a typeset formula: Greek letters and symbols
+become their Unicode characters, variables are italic, `x_1` and `x^2` are
+written lower and higher, `\frac{a}{b}` is `a/b` (with parentheses when
+needed) and `\sqrt{x}` is `√x`. Commands it does not know stay as written.
+
+GitHub's rule decides what is math: no space right after the opening `$` or
+before the closing one, and no digit right after the closing `$`. So
+PowerShell's $env:PATH and $x stay text, and so do prices like $5 and $10.
 
 ## Lists
 
@@ -302,6 +363,11 @@ language after the opening fence picks the grammar:
 | XML        | `xml` `xsd` `xsl` `xslt` `xhtml` `svg` `rss` `atom` `xaml` `axaml` `csproj` `vbproj` `fsproj` `vcxproj` `props` `targets` `nuspec` `resx` `plist` `wsdl` `manifest` |
 | Bicep      | `bicep` `bicepparam` |
 | Razor      | `razor` `cshtml` `blazor` (HTML parts stay mostly plain) |
+| Markdown   | `markdown` `md` `mkd` `mdown` (fenced blocks inside are highlighted in their own language) |
+| HTML       | `html` `htm` (`<style>` as CSS, `<script>` as JavaScript) |
+| CSS        | `css` |
+| Gherkin    | `gherkin` `feature` `cucumber` |
+| Math       | `math`: drawn as a formula, see [Math](#math) |
 
 ```c
 #include <stdio.h>
@@ -403,6 +469,42 @@ resource sa 'Microsoft.Storage/storageAccounts@2023-01-01' = {
 @code {
     private int currentCount = 0; // C# comment
 }
+```
+
+````markdown
+# A heading with `code`
+
+- A list item with **bold**, *italic* and a [link](https://example.com)
+> A quote
+
+```csharp
+var x = 1;
+```
+````
+
+```html
+<!DOCTYPE html>
+<div class="note"><span>Hello</span></div>
+<style>p { color: blue; }</style>
+<script>const answer = 42;</script>
+```
+
+```css
+.note { color: red; font-size: 90%; }
+@media screen { #id > a:hover { margin: 0 auto; } }
+```
+
+```gherkin
+@smoke
+Feature: Open a file
+  # Steps are coloured by kind
+  Scenario Outline: Open <name>
+    Given a file "<name>" exists
+    When the user opens it 3 times
+    Then it is shown
+    Examples:
+      | name    |
+      | README  |
 ```
 
     Indented code block
@@ -524,6 +626,10 @@ digraph { mdv -> SDL3; mdv -> "tree-sitter"; mdv -> Neovim }
 | `code` | **bold** | 1 |
 | a longer cell that wraps when space runs out | *italic* | 22 |
 | 😀 emoji | [link](https://example.com) | 333 |
+| `a \| b` (escaped pipe in code) | a\|b | `x` |
+
+A `\|` in a cell is a pipe that does not end the cell, also inside code, as
+on GitHub.
 
 ## Images
 
@@ -563,6 +669,20 @@ H<sub>2</sub>O, E = mc<sup>2</sup>, <b>bold</b>, <i>italic</i>, <del>deleted</de
 Markdown inside `<details>` works as usual.
 
 </details>
+
+<div align="center">
+
+*A Markdown caption inside `<div align="center">` … `</div>`: centred too.*
+
+</div>
+
+Colours from report templates: <span style="color: #d33; font-size: 90%">a red span</span>
+and <font color="green">a green font tag</font> (colours too close to the
+background use the normal text colour).
+
+<a name="html-target"></a>
+The [HTML anchor link](#html-target) above jumps here: `<a name="...">` and
+`id="..."` on any tag are jump targets.
 
 HTML that mdv cannot draw, such as `<table>`, `<pre>` and `<svg>`, is shown as source.
 

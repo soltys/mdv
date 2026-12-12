@@ -347,8 +347,22 @@ static float min_text_width(void)
     return best;
 }
 
+/* <span style="color:..">: the author's colour, unless it would vanish
+ * into the background (black text on the dark theme, white on the light
+ * one): then the normal text colour. */
+static SDL_Color author_color(const View *v, uint32_t rgba, SDL_Color fallback)
+{
+    SDL_Color c = {(Uint8)(rgba >> 24), (Uint8)(rgba >> 16), (Uint8)(rgba >> 8), 255};
+    const SDL_Color bg = v->theme.bg;
+    const int lum = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+    const int bg_lum = (bg.r * 299 + bg.g * 587 + bg.b * 114) / 1000;
+    return SDL_abs(lum - bg_lum) < 60 ? fallback : c;
+}
+
 static SDL_Color tok_color(View *v, const Tok *t, const TextStyle *ts)
 {
+    if ((t->style & ST_COLOR) && t->color_class && t->color_class <= v->doc->color_count)
+        return author_color(v, v->doc->colors[t->color_class - 1], ts->color);
     if (t->color_class && t->color_class < HL_COUNT) return v->theme.syntax[t->color_class];
     if (t->style & ST_LINK) return v->theme.accent;
     if (t->img) return v->theme.muted;

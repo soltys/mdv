@@ -210,6 +210,24 @@ mdv_add_grammar(bicep      ${_gh}/tree-sitter-grammars/tree-sitter-bicep.git
 mdv_add_grammar(razor      ${_gh}/tris203/tree-sitter-razor.git
     d4664e409caaea12f73c9525484e3cf88b1cf718)
 
+mdv_add_grammar(css        ${_gh}/tree-sitter/tree-sitter-css/releases/download/v0.25.0/tree-sitter-css.tar.gz
+    6e34c5a7f7a829a2f2077b782653bf3233db91b71f78f297797ec4ad20a0a494)
+# tree-sitter-html attaches no source tarball to its releases, so it is
+# cloned. <style> and <script> contents are highlighted as CSS and
+# JavaScript (highlight.c).
+mdv_add_grammar(html       ${_gh}/tree-sitter/tree-sitter-html.git
+    v0.23.2)
+
+# ```markdown blocks use the Markdown grammars mdv already parses documents
+# with (cmake/Dependencies.cmake); their highlight queries are mdv's own
+# (queries/), written for the capture names highlight.c knows.
+foreach(_md markdown markdown_inline)
+    _mdv_embed_query(_q mdv_query_${_md} "${CMAKE_CURRENT_SOURCE_DIR}/queries/${_md}.scm")
+    string(APPEND _queries_body "${_q}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/queries/${_md}.scm")
+endforeach()
+
 file(WRITE "${_queries_c}.tmp" "${_queries_body}")
 file(COPY_FILE "${_queries_c}.tmp" "${_queries_c}" ONLY_IF_DIFFERENT)
 set(MDV_QUERIES_SOURCE "${_queries_c}")

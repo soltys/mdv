@@ -1,4 +1,5 @@
 #include "images.h"
+#include "links.h"
 #include <SDL3_image/SDL_image.h>
 #include "timing.h"
 
@@ -209,16 +210,7 @@ static char *resolve(const char *doc_path, const char *url, size_t n)
     }
     *w = 0;
 
-    bool absolute = p[0] == '/' || p[0] == '\\' || (p[0] && p[1] == ':');
-    char *out = NULL;
-    if (absolute || !doc_path || !*doc_path) {
-        out = SDL_strdup(p);
-    } else {
-        const char *slash = NULL;
-        for (const char *q = doc_path; *q; ++q) if (*q == '/' || *q == '\\') slash = q;
-        if (slash) SDL_asprintf(&out, "%.*s/%s", (int)(slash - doc_path), doc_path, p);
-        else out = SDL_strdup(p);
-    }
+    char *out = link_resolve(doc_path, p); /* "/img/x.png": from the repository root */
     SDL_free(u);
     return out;
 }

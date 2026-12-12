@@ -35,6 +35,7 @@
 #include "version.h"
 #include "export.h"
 #include "settings.h"
+#include "links.h"
 
 static App app;
 
@@ -1941,6 +1942,35 @@ static bool has_url_scheme(const char *u)
     return u[i] == ':' && i >= 2;
 }
 
+/* A local file or folder in its default app / the file manager. */
+static bool open_in_os(const char *path)
+{
+    char *file_url = NULL;
+    SDL_asprintf(&file_url, "file:///%s", path[0] == '/' ? path + 1 : path);
+    bool ok = file_url && SDL_OpenURL(file_url);
+    SDL_free(file_url);
+    if (!ok) {
+        char msg[200];
+        SDL_snprintf(msg, sizeof msg, "Cannot open %s", base_name(path));
+        show_toast(msg);
+    }
+    return ok;
+}
+
+/* file.cs#L45: Neovim at that line in a console window of its own (Neovim
+ * is mdv's editor); without Neovim the file opens in its default app. */
+static void open_at_line(const char *path, int line)
+{
+    char msg[200];
+    if (link_open_in_nvim(path, line)) {
+        SDL_snprintf(msg, sizeof msg, "Opened %s at line %d in Neovim", base_name(path), line);
+        show_toast(msg);
+    } else if (open_in_os(path)) {
+        SDL_snprintf(msg, sizeof msg, "Opened %s (line %d needs Neovim on PATH)", base_name(path), line);
+        show_toast(msg);
+    }
+}
+
 /* new_tab: Ctrl+click or middle click, a Markdown file opens in a new tab
  * behind the one on screen. */
 static void open_link(const char *url, size_t len, bool new_tab)
@@ -1977,13 +2007,29 @@ static void open_link(const char *url, size_t len, bool new_tab)
 
     const char *doc_path = app.view.doc ? app.view.doc->path : NULL;
     if (!doc_path || !doc_path[0]) doc_path = current_path();
-    char *path = NULL;
-    bool absolute = local[0] == '/' || local[0] == '\\' || (local[0] && local[1] == ':');
-    const char *slash = NULL;
-    if (doc_path) for (const char *q = doc_path; *q; ++q) if (*q == '/' || *q == '\\') slash = q;
-    if (absolute || !slash) path = SDL_strdup(local);
-    else SDL_asprintf(&path, "%.*s/%s", (int)(slash - doc_path), doc_path, local);
-    if (is_markdown_path(path)) {
+    /* "/docs/x.md" starts at the repository root (the folder with .git). */
+    char *path = link_resolve(doc_path, local);
+    /* A folder: its README in mdv, else the folder in the file manager. */
+    SDL_PathInfo info;
+    if (path && SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
+        size_t n = SDL_strlen(path);
+        while (n > 1 && (path[n - 1] == '/' || path[n - 1] == '\\')) path[--n] = 0;
+        static const char *const readmes[] = {"README.md", "readme.md", "Readme.md", "index.md"};
+        for (size_t i = 0; i < SDL_arraysize(readmes); ++i) {
+            char *readme = NULL;
+            SDL_asprintf(&readme, "%s/%s", path, readmes[i]);
+            if (readme && SDL_GetPathInfo(readme, &info) && info.type == SDL_PATHTYPE_FILE) {
+                SDL_free(path);
+                path = readme;
+                break;
+            }
+            SDL_free(readme);
+        }
+    }
+    const int line = link_line_anchor(anchor);
+    if (line > 0 && !is_markdown_path(path)) { /* source.cs#L45 */
+        open_at_line(path, line);
+    } else if (is_markdown_path(path)) {
         if (new_tab) {
             open_in_tab(path, false, anchor);
             char msg[160];
@@ -1993,10 +2039,7 @@ static void open_link(const char *url, size_t len, bool new_tab)
             navigate_to_file(path, anchor);
         }
     } else {
-        char *file_url = NULL;
-        SDL_asprintf(&file_url, "file:///%s", path[0] == '/' ? path + 1 : path);
-        SDL_OpenURL(file_url);
-        SDL_free(file_url);
+        open_in_os(path);
     }
     SDL_free(anchor);
     SDL_free(path);

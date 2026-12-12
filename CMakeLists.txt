@@ -69,6 +69,12 @@ add_executable(mdv
     src/mermaid_render.h
     src/outline.c
     src/outline.h
+    src/slug.c
+    src/links.c
+    src/links.h
+    src/slug.h
+    src/math.c
+    src/math.h
     src/tabs.c
     src/tabs.h
     src/watch.c
