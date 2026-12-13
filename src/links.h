@@ -21,4 +21,23 @@ int link_line_anchor(const char *anchor);
  * Windows only (false elsewhere, or when nvim is not on PATH). */
 bool link_open_in_nvim(const char *path, int line);
 
+/* "\\server\share\x", "//server/x", "\\?\UNC\..." : a path Windows
+ * opens over the network (SMB / WebDAV), sending the user's Windows sign-in
+ * (NTLM) to that server. */
+bool link_is_unc(const char *path);
+
+/* A UNC path on another server than the document's own (a document opened
+ * from \\server\share may use files next to it on the same server). Such
+ * paths are never touched without the user's say-so. */
+bool link_is_foreign_unc(const char *doc_path, const char *path);
+
+/* A file Windows would run rather than show when opened (.exe, .bat,
+ * .ps1, .lnk, .hta, .js, ...): opening it from a link needs a yes. Also
+ * true when the name ends in dots or spaces (Windows drops them) or names
+ * an alternate data stream. */
+bool link_is_program(const char *path);
+
+/* The URL schemes a link may open without asking: http, https, mailto. */
+bool link_is_safe_scheme(const char *url);
+
 #endif

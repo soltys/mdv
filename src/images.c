@@ -87,6 +87,10 @@ static void *http_get(const char *url, size_t *out_len)
                              WINHTTP_DEFAULT_ACCEPT_TYPES,
                              uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
     if (!req) goto out;
+    /* Never answer a server's sign-in challenge with the user's Windows
+     * credentials: an image URL in a document can point anywhere. */
+    DWORD autologon = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
+    WinHttpSetOption(req, WINHTTP_OPTION_AUTOLOGON_POLICY, &autologon, sizeof(autologon));
     if (!WinHttpSendRequest(req, L"Accept: image/*, */*;q=0.5\r\n", (DWORD)-1L,
                             WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
         goto out;
@@ -237,7 +241,11 @@ Image *images_get(const char *doc_path, const char *url, size_t url_len)
      * (ftp:, data:, ...) are not supported and show their alt text. */
     bool remote = is_remote(url, url_len);
     bool other_scheme = !remote && SDL_strstr(key, "://") && SDL_strncasecmp(url, "file:", 5) != 0;
-    if (other_scheme || url_len == 0) {
+    /* An image on another computer's share ("//server/share/x.png") would be
+     * fetched over SMB as soon as the document is shown, sending the
+     * user's Windows sign-in (NTLM) to whoever wrote the document. */
+    bool foreign_share = !remote && link_is_foreign_unc(doc_path, key);
+    if (other_scheme || foreign_share || url_len == 0) {
         img->state = IMAGE_FAILED;
         return img;
     }

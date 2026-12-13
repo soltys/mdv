@@ -2135,9 +2135,34 @@ static bool has_url_scheme(const char *u)
     return u[i] == ':' && i >= 2;
 }
 
+/* A link from the document wants to do something a click on a link should
+ * not do silently (run a program, reach another computer, start another
+ * app). The document may come from anyone, so the user decides; Cancel is
+ * the default for Enter and Esc. */
+static bool confirm_link(const char *why, const char *target)
+{
+    const SDL_MessageBoxButtonData buttons[] = {
+        {0, 1, "Open"},
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
+    };
+    char *msg = NULL;
+    SDL_asprintf(&msg, "%s\n\n%s\n\nOnly open it if you trust this document.", why, target);
+    SDL_MessageBoxData box = {SDL_MESSAGEBOX_WARNING, app.window, APP_NAME, msg ? msg : why,
+                              SDL_arraysize(buttons), buttons, NULL};
+    int choice = 0;
+    bool yes = SDL_ShowMessageBox(&box, &choice) && choice == 1;
+    SDL_free(msg);
+    return yes;
+}
+
 /* A local file or folder in its default app / the file manager. */
 static bool open_in_os(const char *path)
 {
+    /* Programs and scripts run when "opened": only on a yes. */
+    SDL_PathInfo info;
+    const bool folder = SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+    if (!folder && link_is_program(path) && !confirm_link("This link runs a program or script:", path))
+        return false;
     char *file_url = NULL;
     SDL_asprintf(&file_url, "file:///%s", path[0] == '/' ? path + 1 : path);
     bool ok = file_url && SDL_OpenURL(file_url);
@@ -2188,7 +2213,9 @@ static void open_link(const char *url, size_t len, bool new_tab)
         local = u + 7;
         if (local[0] == '/' && local[1] && local[2] == ':') ++local;
     } else if (has_url_scheme(u)) { /* https:, mailto:, tel:, ... */
-        SDL_OpenURL(u);
+        /* Other schemes start whatever app registered them (ms-msdt:,
+         * search-ms:, ...), some of which run code: ask first. */
+        if (link_is_safe_scheme(u) || confirm_link("This link opens another app:", u)) SDL_OpenURL(u);
         SDL_free(u);
         return;
     } else if (SDL_strncasecmp(u, "www.", 4) == 0) { /* [x](www.example.com) */
@@ -2210,6 +2237,15 @@ static void open_link(const char *url, size_t len, bool new_tab)
     if (!doc_path || !doc_path[0]) doc_path = current_path();
     /* "/docs/x.md" starts at the repository root (the folder with .git). */
     char *path = link_resolve(doc_path, local);
+    /* Another computer's share: even looking at it sends the Windows
+     * sign-in (NTLM) to that server, so ask before touching it at all. */
+    if (path && link_is_foreign_unc(doc_path, path) &&
+        !confirm_link("This link opens a file on another computer:", path)) {
+        SDL_free(anchor);
+        SDL_free(path);
+        SDL_free(u);
+        return;
+    }
     /* A folder: its README in mdv, else the folder in the file manager. */
     SDL_PathInfo info;
     if (path && SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_DIRECTORY) {
