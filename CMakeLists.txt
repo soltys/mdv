@@ -154,6 +154,9 @@ add_custom_target(mdv_version_info
     COMMENT "Checking mdv version info"
     VERBATIM)
 add_dependencies(mdv mdv_version_info)
+if(TARGET mdv_trimmed_fonts)
+    add_dependencies(mdv mdv_trimmed_fonts)
+endif()
 # The header must exist at configure time for the first build's dependency scan.
 execute_process(COMMAND "${CMAKE_COMMAND}"
     -DSOURCE_DIR=${PROJECT_SOURCE_DIR}

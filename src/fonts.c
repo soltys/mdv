@@ -117,6 +117,12 @@ static TTF_Font *create_entry(FontFace face, float px, bool pin)
      * cached (and owns the size's symbol fallbacks) on its own. */
     const bool serif = face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC;
     TTF_Font *sans = serif ? get_font(FONT_REGULAR, px, pin) : NULL;
+    /* Only the Regular mono face has the Nerd Font icons (the build strips
+     * them from the others, cmake/Fonts.cmake): it is the first fallback
+     * of Italic, Bold and Bold Italic, hinted the same, one cell wide. */
+    const bool mono_styled = face == FONT_MONO_ITALIC || face == FONT_MONO_BOLD ||
+                             face == FONT_MONO_BOLD_ITALIC;
+    TTF_Font *mono_regular = mono_styled ? get_font(FONT_MONO, px, pin) : NULL;
     if (!grow((void **)&cache, cache_count, &cache_cap, sizeof *cache)) return NULL;
     TIMING_MARK("(work before font open)");
     /* Monospace faces keep full hinting: whole-pixel advances keep every
@@ -150,6 +156,7 @@ static TTF_Font *create_entry(FontFace face, float px, bool pin)
         TIMING_MARK("open fallback Roboto Mono (Nerd icons) %.2fpx", px);
     }
     if (sans) TTF_AddFallbackFont(font, sans);
+    if (mono_regular) TTF_AddFallbackFont(font, mono_regular);
     if (math) TTF_AddFallbackFont(font, math);
     if (symbols) TTF_AddFallbackFont(font, symbols);
     if (nerd && !mono) TTF_AddFallbackFont(font, nerd);
