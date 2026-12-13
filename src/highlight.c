@@ -97,7 +97,7 @@ static Lang langs[] = {
     /* tree-sitter-yaml lists the generic @string before the @property keys. */
     /* tree-sitter-bicep's query is written for Neovim too. */
     {"bicep bicepparam", tree_sitter_bicep, mdv_query_bicep, &mdv_query_bicep_len, NULL, NULL, NULL, NULL, true, NULL, NULL},
-    {"yaml yml", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true, NULL, NULL},
+    {"yaml yml frontmatter", tree_sitter_yaml, mdv_query_yaml, &mdv_query_yaml_len, NULL, NULL, NULL, NULL, true, NULL, NULL},
     L(css, "css"),
     {"html htm", tree_sitter_html, mdv_query_html, &mdv_query_html_len, NULL, NULL, NULL, NULL, false,
      html_injections, NULL},

@@ -490,7 +490,8 @@ static void walk_table(Builder *bd, TSNode n, Ctx *ctx)
 /* ------------------------------------------------------ front matter -- */
 
 /* YAML front matter (--- ... --- at the top of the file) is shown as a YAML
- * code block without the fences, highlighted like any fenced yaml block. */
+ * code block without the fences, highlighted like any fenced yaml block but
+ * labelled "frontmatter" (an alias of yaml in highlight.c). */
 static void walk_front_matter(Builder *bd, TSNode n, Ctx *ctx)
 {
     Document *doc = bd->doc;
@@ -516,7 +517,7 @@ static void walk_front_matter(Builder *bd, TSNode n, Ctx *ctx)
     b = &doc->blocks[doc->block_count - 1];
     b->text = begin;
     b->text_len = str_end(doc, begin);
-    b->lang = str_add(doc, "yaml", 4, &b->lang_len);
+    b->lang = str_add(doc, "frontmatter", 11, &b->lang_len);
     b->autolink = 1;
 }
 

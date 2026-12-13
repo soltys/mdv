@@ -139,8 +139,8 @@ command line tool, while `mdv file.md` still gives the prompt back at once.
 ## Front matter
 
 The YAML block between the `---` lines at the very top of this file is
-front matter. mdv shows it at the top of the preview as a YAML code block,
-without the `---` lines, highlighted like any other code, so nested data
+front matter. mdv shows it at the top of the preview as a YAML code block
+labelled `frontmatter`, without the `---` lines, highlighted like any other code, so nested data
 keeps its indentation (scroll up to see it). This is the source:
 
 ```yaml
