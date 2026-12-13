@@ -31,17 +31,21 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0 # build number = commit count; release tags
+          persist-credentials: false # the build runs third-party CMake code; keep the token out of .git/config
 
       - name: Version from CMakeLists.txt
         id: version
         shell: pwsh
+        env: # passed as data, never pasted into the script
+          REF: ${{ github.ref }}
+          RELEASE_INPUT: ${{ inputs.release }}
         run: |
           $m = Select-String -Path CMakeLists.txt -Pattern 'project\(mdv VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
           if (-not $m) { throw "project(mdv VERSION x.y.z) not found in CMakeLists.txt" }
           $version = $m.Matches[0].Groups[1].Value
           $tagged = git tag --list "v$version"
-          $onMain = "${{ github.ref }}" -eq 'refs/heads/main'
-          $release = $onMain -and -not $tagged -and "${{ inputs.release }}" -eq 'true'
+          $onMain = $env:REF -eq 'refs/heads/main'
+          $release = $onMain -and -not $tagged -and $env:RELEASE_INPUT -eq 'true'
           "version=$version" >> $env:GITHUB_OUTPUT
           "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           Write-Host "mdv $version, release: $release"
