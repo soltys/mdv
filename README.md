@@ -502,7 +502,7 @@ installing.
 
 ## ![](art/png/ok@3x.png) Status
 
-Version 0.7.0. All four planned steps are in (skeleton and fast start, full
+Version 0.7.1. All four planned steps are in (skeleton and fast start, full
 viewer, embedded Neovim with split view, code highlighting / scroll sync /
 startup polish), and since then tabs, outline, search, zoom and text size,
 saved settings, a custom title bar, GitHub alerts, TeX math, native Mermaid
