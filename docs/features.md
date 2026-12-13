@@ -241,8 +241,9 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 - A source file at a line: [main.c, line 42](../src/main.c#L42)
 - A folder: [the art folder](../art/)
 
-Click a link in the preview to open it: web, `mailto:` and other `scheme:` links
-open in their default app, `www.` links in the browser. Links to `.md` files open in mdv, and
+Click a link in the preview to open it: web and `mailto:` links open in
+their default app, `www.` links in the browser; other `scheme:` links ask
+first, since they start whatever app registered the scheme. Links to `.md` files open in mdv, and
 `#anchors` jump to the heading with that GitHub-style anchor (lower case,
 punctuation dropped, spaces as hyphens, `-1`, `-2` for repeated titles) or
 to an HTML `<a name>` / `id`. `Alt+Left` comes back.
@@ -255,7 +256,11 @@ to an HTML `<a name>` / `id`. `Alt+Left` comes back.
   file opens in its default app.
 - A link to a folder opens its `README.md` in mdv, or the folder in
   Explorer when it has none.
-- Other files (`.cs`, `.json`, `.ps1`, ...) open in their default app.
+- Other files (`.cs`, `.json`, `.pdf`, ...) open in their default app.
+  Files Windows would run rather than show (`.exe`, `.bat`, `.ps1`, `.lnk`,
+  `.js`, `.msi`, ...) and files on another computer's share
+  (`\\server\share\...`) ask first: the document may come from anyone.
+  Images on another computer's share are not loaded.
 
 Resting the mouse on a link shows where it goes in the preview's bottom-left
 corner, like a browser's status bubble (bottom right while the mouse is near
