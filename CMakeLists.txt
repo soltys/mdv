@@ -16,6 +16,16 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
 
+# Parallel builds. With Visual Studio, MSBuild already builds independent
+# projects side by side (cmake --build --parallel, or the build presets, which
+# set CMAKE_BUILD_PARALLEL_LEVEL); /MP also compiles the files of one project
+# in parallel (our code and every fetched dependency). Ninja runs one cl per
+# file anyway, so /MP is only added for the Visual Studio generators.
+option(MDV_PARALLEL_COMPILE "Compile source files in parallel (MSVC /MP, Visual Studio generators)" ON)
+if(MSVC AND MDV_PARALLEL_COMPILE AND CMAKE_GENERATOR MATCHES "^Visual Studio")
+    add_compile_options($<$<COMPILE_LANG_AND_ID:C,MSVC>:/MP> $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/MP>)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 

@@ -53,13 +53,19 @@
             "name": "release",
             "displayName": "Release",
             "configurePreset": "vs2026",
-            "configuration": "Release"
+            "configuration": "Release",
+            "environment": {
+                "CMAKE_BUILD_PARALLEL_LEVEL": "$penv{NUMBER_OF_PROCESSORS}"
+            }
         },
         {
             "name": "debug",
             "displayName": "Debug",
             "configurePreset": "vs2026",
-            "configuration": "Debug"
+            "configuration": "Debug",
+            "environment": {
+                "CMAKE_BUILD_PARALLEL_LEVEL": "$penv{NUMBER_OF_PROCESSORS}"
+            }
         },
         {
             "name": "ninja-release",
@@ -77,7 +83,10 @@
             "configuration": "Release",
             "targets": [
                 "install"
-            ]
+            ],
+            "environment": {
+                "CMAKE_BUILD_PARALLEL_LEVEL": "$penv{NUMBER_OF_PROCESSORS}"
+            }
         }
     ],
     "workflowPresets": [

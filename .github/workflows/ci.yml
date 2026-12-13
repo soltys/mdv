@@ -28,7 +28,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0 # build number = commit count; release tags
 
@@ -67,7 +67,7 @@ jobs:
         run: cmake --preset vs2026 -DMDV_RELEASE=${{ steps.version.outputs.release == 'true' && 'ON' || 'OFF' }}
 
       - name: Build
-        run: cmake --build --preset release
+        run: cmake --build --preset release --parallel # MSBuild /m (projects side by side) + /MP (files) from CMakeLists.txt
 
       - name: mdv --version
         shell: pwsh
@@ -85,7 +85,7 @@ jobs:
         run: Get-Content build/vs2026/_CPack_Packages/win64/NSIS/NSISOutput.log -ErrorAction SilentlyContinue | Select-Object -Last 60
 
       - name: Upload
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mdv-${{ steps.version.outputs.version }}-windows-x64
           path: |
@@ -102,7 +102,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mdv-${{ needs.windows.outputs.version }}-windows-x64
           path: dist
