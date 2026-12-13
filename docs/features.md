@@ -55,6 +55,7 @@ Notepad-style editor in the same place (and says which version it found).
 | Mouse drag | Select text in the preview; Shift+click extends it |
 | `PgUp` / `PgDn` / `Space` / `Home` / `End` | Scroll the preview (when it has focus); the editor follows |
 | `Ctrl+wheel`, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom the preview in / out / back to 100% (50% to 300%) |
+| `Ctrl+Shift+=` / `Ctrl+Shift+-` / `Ctrl+Shift+0` | Preview text size, 10 to 32 px / back to 16 px; zoom multiplies it, remembered between runs |
 | `j` / `k`, `Ctrl+d` / `Ctrl+u`, `Ctrl+b`, `gg` / `G` | Vim-style scrolling in the preview; counts work (`5j`, `42G` jumps to source line 42) |
 | `Shift`+wheel, horizontal wheel / touchpad | Scroll the code block under the mouse sideways when its lines are wider than the box (a thin bar at its bottom shows where you are) |
 | `Ctrl+F`, `/` or `?`, then `n` / `N` or `F3` / `Shift+F3` | Search the preview forward / backward (Enter keeps the match, Esc cancels), then jump between matches. The search bar shows which match is selected and how many there are ("3 of 12"); `n` / `N` show it in a toast. Every match is tinted yellow, the selected one blue; `Esc` in the preview stops the tint |
@@ -81,7 +82,7 @@ title fades when the window is not focused. Resting the mouse on a button shows 
 (minimize, close, the copy, theme and **Aa** buttons, and code blocks' copy buttons).
 
 mdv remembers between runs the theme (light, dark, or following Windows), the
-font, the preview zoom, the split's orientation and editor side, and the
+font, the preview zoom and text size, the split's orientation and editor side, and the
 window's place and size (and whether it was maximized). They are saved in
 `%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install) when mdv closes. A theme or font given on the
 command line (`--dark`, `--sans`, ...) is for that run only. mdv still opens

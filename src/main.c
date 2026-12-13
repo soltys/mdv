@@ -694,53 +694,57 @@ static void draw_toast(SDL_Renderer *r)
 }
 
 /* F1: every shortcut, in a panel over the whole window. {NULL, title}
- * starts a section, {NULL, NULL} the second column. */
+ * starts a section, {NULL, NULL} the second column. In the key column
+ * [Ctrl] is drawn as a key cap, a '+' right after a cap as a small plus
+ * between caps, and any other text (mouse actions, ", ", " / ") as plain
+ * muted words. */
 static const char *const HELP[][2] = {
     {NULL, "General"},
-    {"F1", "Show / hide this help"},
-    {"F2", "Copy the full path (or the title bar button)"},
-    {"F5", "Reload the file from disk"},
-    {"F7", "Switch between sans-serif and serif text"},
-    {"F8", "Light / dark theme (also the sun / moon button)"},
-    {"F12", "Save the preview as a PNG image"},
+    {"[F1]", "Show / hide this help"},
+    {"[F2]", "Copy the full path (or the title bar button)"},
+    {"[F5]", "Reload the file from disk"},
+    {"[F7]", "Switch between sans-serif and serif text"},
+    {"[F8]", "Light / dark theme (also the sun / moon button)"},
+    {"[F12]", "Save the preview as a PNG image"},
     {NULL, "Layout"},
-    {"Ctrl+Shift+S", "Editor beside the preview on / off"},
-    {"Ctrl+Shift+E", "Editor only on / off"},
-    {"Ctrl+Shift+O", "Side by side / stacked"},
-    {"Ctrl+Shift+X", "Swap which side the editor is on"},
-    {"Ctrl+Shift+T", "Outline of the headings on / off"},
-    {"Ctrl+Shift+Tab", "Move focus: editor / preview"},
+    {"[Ctrl]+[Shift]+[S]", "Editor beside the preview on / off"},
+    {"[Ctrl]+[Shift]+[E]", "Editor only on / off"},
+    {"[Ctrl]+[Shift]+[O]", "Side by side / stacked"},
+    {"[Ctrl]+[Shift]+[X]", "Swap which side the editor is on"},
+    {"[Ctrl]+[Shift]+[T]", "Outline of the headings on / off"},
+    {"[Ctrl]+[Shift]+[Tab]", "Move focus: editor / preview"},
     {NULL, "Tabs (one per open file)"},
-    {"Ctrl+Tab, Ctrl+PgDn", "Next tab"},
-    {"Ctrl+PgUp", "Previous tab (Ctrl+Shift+Tab with one pane)"},
-    {"Ctrl+1 ... 8, Ctrl+9", "Tab 1 to 8, the last tab (preview focused)"},
-    {"Ctrl+Shift+PgUp / PgDn", "Move the tab left / right (or drag it)"},
-    {"Ctrl+W, Ctrl+F4", "Close the tab (or its x, or a middle click)"},
-    {"Ctrl+click a link", "Open a .md link in a new tab (or middle click)"},
+    {"[Ctrl]+[Tab], [Ctrl]+[PgDn]", "Next tab"},
+    {"[Ctrl]+[PgUp]", "Previous tab (Ctrl+Shift+Tab with one pane)"},
+    {"[Ctrl]+[1] ... [8], [Ctrl]+[9]", "Tab 1 to 8, the last tab (preview focused)"},
+    {"[Ctrl]+[Shift]+[PgUp] / [PgDn]", "Move the tab left / right (or drag it)"},
+    {"[Ctrl]+[W], [Ctrl]+[F4]", "Close the tab (or its x, or a middle click)"},
+    {"[Ctrl]+click a link", "Open a .md link in a new tab (or middle click)"},
     {NULL, NULL},
     {NULL, "Files"},
-    {"Ctrl+Shift+N", "Open files in new tabs (or drop them on mdv)"},
-    {"Ctrl+O", "Open files (preview focused)"},
-    {"Ctrl+Q", "Quit (preview focused)"},
-    {"Alt+Left / Right", "Back / forward (or the mouse side buttons)"},
+    {"[Ctrl]+[Shift]+[N]", "Open files in new tabs (or drop them on mdv)"},
+    {"[Ctrl]+[O]", "Open files (preview focused)"},
+    {"[Ctrl]+[Q]", "Quit (preview focused)"},
+    {"[Alt]+[\xE2\x86\x90] / [\xE2\x86\x92]", "Back / forward (or the mouse side buttons)"},
     {"mdv.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
     {NULL, "Preview"},
-    {"Wheel, PgUp / PgDn", "Scroll (the editor follows)"},
+    {"Wheel, [PgUp] / [PgDn]", "Scroll (the editor follows)"},
     {"Scroll bar", "Drag the thumb, click above / below for a page"},
-    {"Shift+wheel", "Scroll a wide code block sideways"},
-    {"Space, Home / End", "A page down, to the start / end"},
-    {"j / k", "A line down / up (5j: five lines)"},
-    {"Ctrl+d / Ctrl+u", "Half a page down / up"},
-    {"Ctrl+b", "A page up"},
-    {"gg / G", "Start / end (42G: source line 42)"},
-    {"Ctrl+F, / or ?", "Search (? searches backward)"},
-    {"n / N, F3 / Shift+F3", "Next / previous match"},
-    {"Esc", "Stop tinting the matches"},
-    {"Ctrl+wheel, Ctrl+= / -", "Zoom in / out (Ctrl+0: 100%)"},
-    {"Drag, Shift+click", "Select text"},
-    {"Ctrl+A", "Select all"},
-    {"Ctrl+C", "Copy as rich text"},
-    {"Ctrl+Shift+C", "Copy as plain text"},
+    {"[Shift]+wheel", "Scroll a wide code block sideways"},
+    {"[Space], [Home] / [End]", "A page down, to the start / end"},
+    {"[j] / [k]", "A line down / up (5j: five lines)"},
+    {"[Ctrl]+[d] / [Ctrl]+[u]", "Half a page down / up"},
+    {"[Ctrl]+[b]", "A page up"},
+    {"[g][g] / [G]", "Start / end (42G: source line 42)"},
+    {"[Ctrl]+[F], [/], [?]", "Search (? searches backward)"},
+    {"[n] / [N], [F3] / [Shift]+[F3]", "Next / previous match"},
+    {"[Esc]", "Stop tinting the matches"},
+    {"[Ctrl]+[=] / [\xE2\x88\x92] / [0], [Ctrl]+wheel", "Zoom in / out / 100% (numpad + \xE2\x88\x92 0 too)"},
+    {"[Ctrl]+[Shift]+[=] / [\xE2\x88\x92] / [0]", "Text size 10 to 32 px / 16 px (remembered)"},
+    {"Drag, [Shift]+click", "Select text"},
+    {"[Ctrl]+[A]", "Select all"},
+    {"[Ctrl]+[C]", "Copy as rich text"},
+    {"[Ctrl]+[Shift]+[C]", "Copy as plain text"},
     {"Click a link", "Open it (.md files and #headings in mdv)"},
     {"Code block button", "Copy the code"},
 };
@@ -760,6 +764,103 @@ static void help_draw_text(TTF_Font *font, const char *s, SDL_Color c, float x, 
     TTF_DestroyText(t);
 }
 
+static void help_draw_len(TTF_Font *font, const char *s, size_t len, SDL_Color c, float x, float y)
+{
+    TTF_Text *t = TTF_CreateText(app.engine, font, s, len);
+    if (!t) return;
+    TTF_SetTextColor(t, c.r, c.g, c.b, 0xFF);
+    mdv_text_draw(t, SDL_roundf(x), SDL_roundf(y));
+    TTF_DestroyText(t);
+}
+
+/* A rectangle with corners of radius rad, as triangles. */
+static void fill_round_rect(SDL_Renderer *r, SDL_FRect rc, float rad, SDL_Color c)
+{
+    enum { SEG = 4 };
+    rad = SDL_min(rad, SDL_min(rc.w, rc.h) * 0.5f);
+    const SDL_FColor fc = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
+    SDL_Vertex vx[1 + 4 * (SEG + 1)];
+    int idx[3 * 4 * (SEG + 1)], nv = 0, ni = 0;
+    vx[nv++] = (SDL_Vertex){{rc.x + rc.w * 0.5f, rc.y + rc.h * 0.5f}, fc, {0, 0}};
+    const float cx[4] = {rc.x + rc.w - rad, rc.x + rad, rc.x + rad, rc.x + rc.w - rad};
+    const float cy[4] = {rc.y + rad, rc.y + rad, rc.y + rc.h - rad, rc.y + rc.h - rad};
+    for (int q = 0; q < 4; ++q)
+        for (int k = 0; k <= SEG; ++k) {
+            /* Counter-clockwise from the right, in screen space y points down. */
+            const float a = SDL_PI_F * 0.5f * ((float)q + (float)k / SEG);
+            vx[nv++] = (SDL_Vertex){{cx[q] + rad * SDL_cosf(a), cy[q] - rad * SDL_sinf(a)}, fc, {0, 0}};
+        }
+    const int ring = nv - 1;
+    for (int i = 0; i < ring; ++i) {
+        idx[ni++] = 0;
+        idx[ni++] = 1 + i;
+        idx[ni++] = 1 + (i + 1) % ring;
+    }
+    SDL_RenderGeometry(r, NULL, vx, nv, idx, ni);
+}
+
+typedef struct HelpKeys {
+    TTF_Font *cap, *plain;
+    float cap_h;   /* key cap height */
+    float row_h;   /* height of the row the caps are centred in */
+    float s;
+} HelpKeys;
+
+/* Lays out (and with r, draws) one key column entry; returns its width. */
+static float help_keys(const HelpKeys *k, SDL_Renderer *r, const char *spec, float x, float y)
+{
+    const Theme *th = &app.view.theme;
+    const float s = k->s, cap_pad = 6.0f * s, gap = 3.0f * s;
+    const float cap_y = SDL_roundf(y + (k->row_h - k->cap_h) * 0.5f);
+    const int cap_fh = TTF_GetFontHeight(k->cap), plain_fh = TTF_GetFontHeight(k->plain);
+    float cx = x;
+    bool after_cap = false;
+    for (const char *p = spec; *p;) {
+        int tw = 0;
+        if (*p == '[') {
+            const char *e = SDL_strchr(p + 1, ']');
+            if (!e) break;
+            const size_t len = (size_t)(e - p - 1);
+            TTF_GetStringSize(k->cap, p + 1, len, &tw, NULL);
+            /* Single characters get square caps, longer names hug their text. */
+            const float w = SDL_roundf(SDL_max((float)tw + 2 * cap_pad, k->cap_h));
+            if (after_cap) cx += gap; /* [g][g]: two presses */
+            if (r) {
+                const float b = SDL_max(1.0f, SDL_floorf(s)), rad = SDL_roundf(4.0f * s);
+                SDL_FRect box = {SDL_roundf(cx), cap_y, w, SDL_roundf(k->cap_h)};
+                fill_round_rect(r, box, rad, th->rule); /* edge, heavier at the bottom */
+                SDL_FRect face = {box.x + b, box.y + b, box.w - 2 * b, box.h - 3 * b};
+                fill_round_rect(r, face, rad - b, th->code_bg);
+                help_draw_len(k->cap, p + 1, len, th->text, box.x + SDL_floorf((w - (float)tw) * 0.5f),
+                              box.y + SDL_floorf((box.h - 2 * b - (float)cap_fh) * 0.5f));
+            }
+            cx += w;
+            p = e + 1;
+            after_cap = true;
+            continue;
+        }
+        if (*p == '+' && after_cap) {
+            TTF_GetStringSize(k->plain, "+", 1, &tw, NULL);
+            cx += gap;
+            if (r) help_draw_len(k->plain, "+", 1, th->muted, cx, y + (k->row_h - (float)plain_fh) * 0.5f);
+            cx += (float)tw + gap;
+            ++p;
+            after_cap = false;
+            continue;
+        }
+        /* Plain words up to the next cap. */
+        const char *e = p;
+        while (*e && *e != '[') ++e;
+        const size_t len = (size_t)(e - p);
+        TTF_GetStringSize(k->plain, p, len, &tw, NULL);
+        if (r) help_draw_len(k->plain, p, len, th->muted, cx, y + (k->row_h - (float)plain_fh) * 0.5f);
+        cx += (float)tw;
+        p = e;
+        after_cap = false;
+    }
+    return cx - x;
+}
+
 static void draw_help(SDL_Renderer *r)
 {
     if (!app.show_help || !app.fonts_ok) return;
@@ -769,9 +870,10 @@ static void draw_help(SDL_Renderer *r)
     const Theme *th = &app.view.theme;
     TTF_Font *title_font = fonts_get(FONT_MEDIUM, 22.0f * s);
     TTF_Font *head_font = fonts_get(FONT_MEDIUM, 13.0f * s);
-    TTF_Font *key_font = fonts_get(FONT_MONO, 14.0f * s);
+    TTF_Font *cap_font = fonts_get(FONT_MEDIUM, 12.0f * s);
+    TTF_Font *plain_font = fonts_get(FONT_REGULAR, 14.0f * s);
     TTF_Font *text_font = fonts_get(FONT_REGULAR, 15.0f * s);
-    if (!title_font || !head_font || !key_font || !text_font) return;
+    if (!title_font || !head_font || !cap_font || !plain_font || !text_font) return;
 
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 0x8C);
@@ -781,6 +883,8 @@ static void draw_help(SDL_Renderer *r)
     const int n = (int)SDL_arraysize(HELP);
     const float row = 26.0f * s, head = 34.0f * s, pad = 28.0f * s, gap = 40.0f * s;
     const float title_h = 40.0f * s - (head - row); /* the first heading adds it back */
+    const HelpKeys keys = {cap_font, plain_font, SDL_roundf(21.0f * s), row, s};
+    const int text_fh = TTF_GetFontHeight(text_font);
 
     /* Measure both columns. */
     HelpCol col[2] = {{0}};
@@ -799,12 +903,11 @@ static void draw_help(SDL_Renderer *r)
                 continue;
             }
             col[c].h += row;
-            TTF_GetStringSize(key_font, HELP[i][0], 0, &tw, NULL);
-            col[c].key_w = SDL_max(col[c].key_w, (float)tw);
+            col[c].key_w = SDL_max(col[c].key_w, help_keys(&keys, NULL, HELP[i][0], 0, 0));
             TTF_GetStringSize(text_font, HELP[i][1], 0, &tw, NULL);
             desc_w[c] = SDL_max(desc_w[c], (float)tw);
         }
-        col[c].key_w += 20.0f * s;
+        col[c].key_w = SDL_ceilf(col[c].key_w + 20.0f * s);
         col[c].w = col[c].key_w + desc_w[c];
     }
 
@@ -855,8 +958,9 @@ static void draw_help(SDL_Renderer *r)
                 y += head;
                 continue;
             }
-            help_draw_text(key_font, HELP[i][0], th->accent, x, y + 2.0f * s);
-            help_draw_text(text_font, HELP[i][1], th->text, x + col[c].key_w, y);
+            help_keys(&keys, r, HELP[i][0], x, y);
+            help_draw_text(text_font, HELP[i][1], th->text, x + col[c].key_w,
+                           SDL_roundf(y + (row - (float)text_fh) * 0.5f));
             y += row;
         }
     }
@@ -1598,6 +1702,7 @@ static void copy_code_block(int item)
 }
 
 static void set_zoom(float zoom);
+static void set_text_size(float px);
 static void toggle_outline(void);
 
 /* App shortcuts use Ctrl+Shift so they never collide with AltGr letters
@@ -1638,9 +1743,15 @@ static bool app_shortcut(const SDL_KeyboardEvent *k)
         }
     }
     switch (k->key) {
-    case SDLK_EQUALS: /* Ctrl++ on layouts where + is Shift+= */
-        if (app.focus != PANE_VIEWER) return false;
-        set_zoom(app.zoom + 0.1f);
+    /* The preview's base text size (zoom is the same keys without Shift). */
+    case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS:
+        set_text_size(app.view.body_px + 1.0f);
+        return true;
+    case SDLK_MINUS: case SDLK_KP_MINUS:
+        set_text_size(app.view.body_px - 1.0f);
+        return true;
+    case SDLK_0: case SDLK_KP_0:
+        set_text_size(VIEW_BODY_PX_DEFAULT);
         return true;
     case SDLK_T: /* outline panel on/off */
         toggle_outline();
@@ -2210,6 +2321,17 @@ static void set_zoom(float zoom)
     relayout();
 }
 
+/* Ctrl+Shift+= / Ctrl+Shift+-: the preview's base text size, 10 to 32 px
+ * in steps of 1 (saved); zoom multiplies it. */
+static void set_text_size(float px)
+{
+    const bool changed = view_set_body_px(&app.view, px);
+    char msg[48];
+    SDL_snprintf(msg, sizeof msg, "Text size %d px", (int)app.view.body_px);
+    show_toast(msg);
+    if (changed) relayout();
+}
+
 static void toggle_outline(void)
 {
     app.outline.visible = !app.outline.visible;
@@ -2621,6 +2743,7 @@ static void save_settings(const Settings *loaded, const CliOptions *opts)
     }
     if (app.font_changed || !opts->serif_set) st.serif = app.view.serif;
     st.zoom = app.zoom;
+    st.text_size = (int)app.view.body_px;
     st.vertical = app.vertical;
     st.editor_second = app.editor_second;
     int place[4];
@@ -3245,6 +3368,7 @@ int main(int argc, char **argv)
     }
     view_init(&app.view, app.engine, theme);
     app.view.serif = opts.serif;
+    app.view.body_px = (float)saved.text_size;
     TIMING_MARK("init view");
 
     if (edit) set_layout(LAYOUT_VIEWER); /* toggles to the split, focus on the editor */

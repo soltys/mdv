@@ -49,6 +49,7 @@ static void defaults(Settings *s)
     s->theme = CLI_THEME_SYSTEM;
     s->serif = true;
     s->zoom = 1.0f;
+    s->text_size = 16;
     s->vertical = true;
 }
 
@@ -73,6 +74,8 @@ static void apply(Settings *s, const char *key, const char *v)
         else if (SDL_strcmp(v, "sans") == 0) s->serif = false;
     } else if (SDL_strcmp(key, "zoom") == 0) {
         if (parse_int(v, &n) && n >= 50 && n <= 300) s->zoom = (float)n / 100.0f;
+    } else if (SDL_strcmp(key, "text_size") == 0) {
+        if (parse_int(v, &n) && n >= 10 && n <= 32) s->text_size = n;
     } else if (SDL_strcmp(key, "split") == 0) {
         if (SDL_strcmp(v, "side-by-side") == 0) s->vertical = true;
         else if (SDL_strcmp(v, "stacked") == 0) s->vertical = false;
@@ -151,10 +154,11 @@ void settings_save(const Settings *s)
                          "theme=%s\n"
                          "font=%s\n"
                          "zoom=%d\n"
+                         "text_size=%d\n"
                          "split=%s\n"
                          "editor=%s\n",
                          themes[SDL_clamp(s->theme, 0, 2)], s->serif ? "serif" : "sans",
-                         (int)SDL_lroundf(s->zoom * 100.0f), s->vertical ? "side-by-side" : "stacked",
+                         (int)SDL_lroundf(s->zoom * 100.0f), s->text_size, s->vertical ? "side-by-side" : "stacked",
                          s->editor_second ? "second" : "first");
     if (s->has_window && n > 0 && n < (int)sizeof text) {
         n += SDL_snprintf(text + n, sizeof text - (size_t)n, "window=%d,%d,%d,%d\nmaximized=%d\n",

@@ -12,6 +12,7 @@ typedef struct Settings {
     int theme;          /* CLI_THEME_*: follow the system, or light / dark */
     bool serif;         /* Source Serif 4 body text (false: Open Sans) */
     float zoom;         /* preview zoom, 0.5 to 3 */
+    int text_size;      /* preview base text size in px at 100% (10 to 32, 16) */
     bool vertical;      /* split side by side (false: stacked) */
     bool editor_second; /* editor on the right / bottom */
     bool has_window;    /* x, y, w, h hold the last normal window place */

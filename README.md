@@ -222,7 +222,8 @@ open it in mdv to try it out.
 | Click a link | Open it; `#heading` links jump within the file, `other.md#heading` opens there (drag over a link to select its text instead) |
 | Click the copy button of a code block | Copy the block's code as plain text (the button shows when the mouse is over the block) |
 | PgUp / PgDn / Space / Home / End, wheel | Scroll the preview (the editor follows) |
-| Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 | Zoom the preview in / out / back to 100% |
+| Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0 (numpad + / - / 0 too) | Zoom the preview in / out / back to 100% |
+| Ctrl+Shift+= / Ctrl+Shift+- / Ctrl+Shift+0 | Preview text size, 10 to 32 px / back to 16 px (remembered) |
 | Shift+wheel, horizontal wheel / touchpad | Scroll a code block with long lines sideways (mouse over it) |
 | j / k, Ctrl+d / Ctrl+u, Ctrl+b, gg / G | Vim-style scrolling in the preview; counts work (5j, 42G = source line 42) |
 | Ctrl+F, / or ?, then n / N or F3 / Shift+F3 | Search the preview forward / backward, then jump between matches (case-insensitive unless the text has a capital); shows "3 of 12" matches and tints them all (Esc clears) |

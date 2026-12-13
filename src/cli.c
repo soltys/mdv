@@ -199,6 +199,8 @@ static const char HELP[] =
 "    Mouse wheel                 Scroll the pane under the mouse\n"
 "    Ctrl+wheel, Ctrl+= / Ctrl+- Zoom the preview in / out, 50% to 300%\n"
 "    Ctrl+0                      Zoom back to 100%\n"
+"    Ctrl+Shift+= / Ctrl+Shift+- Preview text size, 10 to 32 px (saved)\n"
+"    Ctrl+Shift+0                Text size back to 16 px\n"
 "    Shift+wheel                 Scroll a wide code block sideways (a\n"
 "                                horizontal wheel or touchpad works too;\n"
 "                                a thin bar shows where you are)\n"

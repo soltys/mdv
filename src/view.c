@@ -6,7 +6,7 @@
 #include "fonts.h"
 #include "texmath.h"
 
-#define BODY_PX       16.0f
+#define BODY_PX       16.0f /* default body text size (View.body_px) */
 #define MAX_WIDTH     920.0f
 #define MARGIN        32.0f
 #define LIST_INDENT   26.0f
@@ -647,7 +647,7 @@ static TextStyle body_style(const View *v, const Block *b)
 {
     TextStyle ts;
     ts.face = FONT_REGULAR;
-    ts.px = BODY_PX * v->scale;
+    ts.px = v->body_px * v->scale;
     /* Quotes are muted; an alert's own text is not (as on GitHub). */
     ts.color = b->quote_depth > (b->alert ? 1 : 0) ? v->theme.muted : v->theme.text;
     ts.pre = false;
@@ -656,12 +656,12 @@ static TextStyle body_style(const View *v, const Block *b)
     ts.center = b->center != 0;
     if (b->kind == BLOCK_HEADING) {
         ts.face = b->level <= 4 ? FONT_BOLD : FONT_MEDIUM;
-        ts.px = BODY_PX * v->scale * heading_scale[b->level <= 6 ? b->level : 6];
+        ts.px = v->body_px * v->scale * heading_scale[b->level <= 6 ? b->level : 6];
         ts.color = v->theme.heading;
         ts.line_factor = 1.08f; /* ~1.47 em */
     } else if (b->kind == BLOCK_CODE || b->kind == BLOCK_HTML) {
         ts.face = FONT_MONO;
-        ts.px = BODY_PX * 0.875f * v->scale;
+        ts.px = v->body_px * 0.875f * v->scale;
         ts.color = v->theme.block_text;
         ts.pre = true;
         ts.line_factor = 1.35f;
@@ -729,7 +729,7 @@ static void layout_table(View *v, ViewItem *it, float width)
     float y = 0;
     float *row_y = SDL_calloc((size_t)rows, sizeof(float));
     for (int r = 0; r < rows; ++r) {
-        if (it->row_h[r] == 0) it->row_h[r] = 2 * pad_y + BODY_PX * s;
+        if (it->row_h[r] == 0) it->row_h[r] = 2 * pad_y + v->body_px * s;
         row_y[r] = y;
         y += it->row_h[r];
     }
@@ -797,20 +797,20 @@ static void layout_item(View *v, int idx)
     if (b->marker_len && b->task == TASK_NONE) {
         TextStyle ms = body_style(v, b);
         ms.color = v->theme.muted;
-        if (b->kind != BLOCK_PARAGRAPH) { ms.face = FONT_REGULAR; ms.px = BODY_PX * s; }
+        if (b->kind != BLOCK_PARAGRAPH) { ms.face = FONT_REGULAR; ms.px = v->body_px * s; }
         it->marker = layout_para(v, b->marker, b->marker_len, 0, 0, 1e9f, &ms);
     }
     if (b->lang_len > 5 && b->alert_title) {
         /* "<icon>  Note" above the text. The Nerd Font Mono shrinks its
          * icons to one cell, so the icon is laid out bigger on its own. */
-        TextStyle ls = {FONT_MEDIUM, BODY_PX * s, v->theme.alert[b->alert], false, LINE_FACTOR, false, false};
+        TextStyle ls = {FONT_MEDIUM, v->body_px * s, v->theme.alert[b->alert], false, LINE_FACTOR, false, false};
         it->lang = layout_para(v, b->lang + 5, b->lang_len - 5, 0, 0, 1e9f, &ls);
         ls.face = FONT_REGULAR;
-        ls.px = SDL_roundf(BODY_PX * 1.5f * s);
+        ls.px = SDL_roundf(v->body_px * 1.5f * s);
         ls.line_factor = 1.0f;
         it->icon = layout_para(v, b->lang, 3, 0, 0, 1e9f, &ls);
     } else if (b->lang_len) {
-        TextStyle ls = {FONT_MEDIUM, BODY_PX * 0.75f * s, v->theme.block_label, false, 1.0f, true, false};
+        TextStyle ls = {FONT_MEDIUM, v->body_px * 0.75f * s, v->theme.block_label, false, 1.0f, true, false};
         it->lang = layout_para(v, b->lang, b->lang_len, 0, 0, 1e9f, &ls);
     }
 
@@ -847,8 +847,8 @@ static void layout_item(View *v, int idx)
             /* Too wide: smaller, down to 11 px text (whole pixel sizes, so
              * resizing the window opens few new font sizes); what still
              * does not fit scrolls sideways. */
-            const float px = SDL_max(SDL_floorf(BODY_PX * s * w / it->diagram_w), SDL_roundf(11 * s));
-            const float fit = px / BODY_PX;
+            const float px = SDL_max(SDL_floorf(v->body_px * s * w / it->diagram_w), SDL_roundf(11 * s));
+            const float fit = px / v->body_px;
             if (fit < s && !mermaid_diagram_layout(it->mermaid, fit, &it->diagram_w, &it->diagram_h)) {
                 mermaid_diagram_destroy(it->mermaid);
                 it->mermaid = NULL;
@@ -1000,6 +1000,7 @@ void view_init(View *v, TTF_TextEngine *engine, const Theme *theme)
     v->engine = engine;
     v->theme = *theme;
     v->scale = 1.0f;
+    v->body_px = BODY_PX;
     v->hover_code = v->copied_item = -1;
 }
 
@@ -1116,7 +1117,7 @@ bool view_layout_more(View *v, Uint64 budget_ms)
 
 float view_line_height(const View *v)
 {
-    return BODY_PX * 1.5f * v->scale;
+    return v->body_px * 1.5f * v->scale;
 }
 
 void view_scroll_to(View *v, float y)
@@ -1474,11 +1475,28 @@ static void draw_copy_button(View *v, SDL_Renderer *r, const ViewItem *it, int i
                          SDL_roundf(bt.y + (bt.h - (float)tht) * 0.5f));
 }
 
+static void view_reload_fonts(View *v);
+
 bool view_set_serif(View *v, bool serif)
 {
     if (serif == v->serif) return false;
     v->serif = serif;
     if (serif) fonts_prefetch_serif();
+    view_reload_fonts(v);
+    return true;
+}
+
+bool view_set_body_px(View *v, float px)
+{
+    px = SDL_clamp(SDL_roundf(px), VIEW_BODY_PX_MIN, VIEW_BODY_PX_MAX);
+    if (px == v->body_px) return false;
+    v->body_px = px;
+    view_reload_fonts(v);
+    return true;
+}
+
+static void view_reload_fonts(View *v)
+{
     /* Fonts are baked into the laid-out texts: lay the document out again.
      * Serif text is taller and wider, so keep the source line at the top
      * rather than the pixel offset. */
@@ -1487,7 +1505,6 @@ bool view_set_serif(View *v, bool serif)
     v->doc = NULL;
     view_set_document(v, doc, true);
     if (line > 0) view_scroll_to_line(v, line);
-    return true;
 }
 
 /* ------------------------------------------------------- scroll bar -- */
@@ -1712,8 +1729,8 @@ void view_draw(View *v, SDL_Renderer *r)
             draw_para(v, r, &it->lang, it->x + gap, it->box_y + dy);
         }
         if (b->task != TASK_NONE) {
-            float size = 14 * s;
-            float line_h = BODY_PX * s * 1.45f;
+            float size = SDL_roundf(14 * s * v->body_px / BODY_PX);
+            float line_h = v->body_px * s * 1.45f;
             draw_checkbox(r, th, it->x - 22 * s, it->y + dy + (line_h - size) * 0.5f, size,
                           b->task == TASK_CHECKED, s);
         }

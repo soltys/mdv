@@ -78,6 +78,7 @@ typedef struct View {
     int frag_count, frag_cap;
 
     float scale;              /* display scale, 1.0 = 96 DPI */
+    float body_px;            /* body text size at 100%, VIEW_BODY_PX_MIN..MAX (16) */
     float width, height;      /* viewport, pixels */
     float scroll;
     float content_height;     /* of the laid-out part (grows) */
@@ -185,6 +186,14 @@ void view_set_copied(View *v, int item);
 /* Switches the body text between Open Sans and Source Serif 4, keeping the
  * scroll position. Returns true when it changed. */
 bool view_set_serif(View *v, bool serif);
+
+/* Base text size of the preview in px at 100% zoom and scale (default 16),
+ * rounded and clamped; every text size of the page follows it, margins and
+ * the page width do not. Returns true when it changed (and lays out again). */
+#define VIEW_BODY_PX_DEFAULT 16.0f
+#define VIEW_BODY_PX_MIN 10.0f
+#define VIEW_BODY_PX_MAX 32.0f
+bool view_set_body_px(View *v, float px);
 
 /* Link under a viewport position (pixels); returns false if none. */
 bool view_link_at(View *v, float x, float y, const char **url, size_t *len);
