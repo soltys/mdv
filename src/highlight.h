@@ -37,4 +37,10 @@ enum {
 void highlight_code(const char *lang, size_t lang_len, const char *code, size_t len,
                     Span **spans, uint32_t *count, uint32_t *cap);
 
+/* Which language a fenced code block info string names: an index below
+ * highlight_lang_count(), the same for all its aliases ("cs", "csharp"),
+ * or -1 when it is not highlighted. */
+int highlight_lang_count(void);
+int highlight_lang_id(const char *lang, size_t lang_len);
+
 #endif

@@ -1622,34 +1622,18 @@ static Document *fail(Document *doc, const char *what)
  * not modified meanwhile, so the threads can read it. */
 typedef struct HlJob {
     Document *doc;
-    const char *lang;     /* the first word of the info string */
-    size_t lang_len;
+    const int16_t *owner; /* per block: index of the job that highlights it */
+    int16_t self;
     Span *spans;
     uint32_t count, cap;
 } HlJob;
-
-#define MAX_HL_JOBS 16
-
-static size_t lang_word(const char *s, size_t n)
-{
-    size_t i = 0;
-    while (i < n && s[i] != ' ' && s[i] != '{' && s[i] != ',') i++;
-    return i;
-}
-
-static bool job_owns(const HlJob *j, const Document *doc, const Block *b)
-{
-    const char *l = document_str(doc, b->lang);
-    size_t n = lang_word(l, b->lang_len);
-    return n == j->lang_len && SDL_strncasecmp(l, j->lang, n) == 0;
-}
 
 static void highlight_job(HlJob *j)
 {
     Document *doc = j->doc;
     for (int i = 0; i < doc->block_count; ++i) {
         Block *b = &doc->blocks[i];
-        if (b->kind != BLOCK_CODE || !b->lang_len || !job_owns(j, doc, b)) continue;
+        if (j->owner[i] != j->self) continue;
         /* Offsets into this job's span list until the merge. */
         b->span_first = j->count;
         highlight_code(document_str(doc, b->lang), b->lang_len,
@@ -1685,26 +1669,40 @@ static int SDLCALL highlight_worker(void *arg)
 
 static void highlight_blocks(Document *doc)
 {
-    HlJob jobs[MAX_HL_JOBS];
+    /* One job per language the document's code blocks use, however many;
+     * aliases ("cs", "csharp") share one, so its query compiles once.
+     * Blocks in languages without highlighting ("math", "mermaid") get none. */
+    const int nlang = highlight_lang_count();
+    int16_t *job_of = SDL_malloc(sizeof(int16_t) * (size_t)nlang);
+    int16_t *owner = SDL_malloc(sizeof(int16_t) * (size_t)(doc->block_count ? doc->block_count : 1));
+    HlJob *jobs = SDL_calloc((size_t)nlang, sizeof(HlJob));
+    SDL_Thread **threads = SDL_calloc((size_t)nlang, sizeof(SDL_Thread *));
+    if (!job_of || !owner || !jobs || !threads) {
+        SDL_free(job_of);
+        SDL_free(owner);
+        SDL_free(jobs);
+        SDL_free(threads);
+        return;
+    }
+    for (int k = 0; k < nlang; ++k) job_of[k] = -1;
     int njobs = 0;
-    int8_t *owner = SDL_malloc((size_t)(doc->block_count ? doc->block_count : 1));
-    if (!owner) return;
     for (int i = 0; i < doc->block_count; ++i) {
         Block *b = &doc->blocks[i];
         owner[i] = -1;
         if (b->kind != BLOCK_CODE || !b->lang_len) continue;
-        int k = 0;
-        while (k < njobs && !job_owns(&jobs[k], doc, b)) k++;
-        if (k == njobs) {
-            if (njobs == MAX_HL_JOBS) continue; /* rare: left plain */
-            const char *l = document_str(doc, b->lang);
-            jobs[njobs] = (HlJob){doc, l, lang_word(l, b->lang_len), NULL, 0, 0};
-            njobs++;
+        const int id = highlight_lang_id(document_str(doc, b->lang), b->lang_len);
+        if (id < 0) continue;
+        if (job_of[id] < 0) {
+            jobs[njobs] = (HlJob){doc, owner, (int16_t)njobs, NULL, 0, 0};
+            job_of[id] = (int16_t)njobs++;
         }
-        owner[i] = (int8_t)k;
+        owner[i] = job_of[id];
     }
+    SDL_free(job_of);
     if (njobs == 0) {
         SDL_free(owner);
+        SDL_free(jobs);
+        SDL_free(threads);
         return;
     }
 
@@ -1714,7 +1712,6 @@ static void highlight_blocks(Document *doc)
     HlPool pool = {jobs, njobs, {0}};
     /* Main, font and unpack threads are busy too at this point. */
     int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, njobs - 1);
-    SDL_Thread *threads[MAX_HL_JOBS] = {0};
     for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", &pool);
     TIMING_MARK("start highlighting (%d languages, %d threads)", njobs, extra + 1);
     run_highlight_jobs(&pool);
@@ -1738,6 +1735,8 @@ static void highlight_blocks(Document *doc)
         }
     }
     for (int k = 0; k < njobs; ++k) SDL_free(jobs[k].spans);
+    SDL_free(jobs);
+    SDL_free(threads);
     SDL_free(owner);
 }
 

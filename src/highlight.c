@@ -494,14 +494,31 @@ static void highlight_into(Lang *l, const char *code, size_t len, uint8_t *cls, 
     ts_tree_delete(tree);
 }
 
+/* Info strings may carry extra words ("c title=x"); the first names the
+ * language. */
+static Lang *info_lang(const char *lang, size_t lang_len)
+{
+    size_t n = 0;
+    while (n < lang_len && lang[n] != ' ' && lang[n] != '{' && lang[n] != ',') n++;
+    return find_lang(lang, n);
+}
+
+int highlight_lang_count(void)
+{
+    return (int)SDL_arraysize(langs);
+}
+
+int highlight_lang_id(const char *lang, size_t lang_len)
+{
+    const Lang *l = info_lang(lang, lang_len);
+    return l ? (int)(l - langs) : -1;
+}
+
 void highlight_code(const char *lang, size_t lang_len, const char *code, size_t len,
                     Span **spans, uint32_t *count, uint32_t *cap)
 {
     if (len == 0 || len > (1u << 22)) return;
-    /* Info strings may carry extra words ("c title=x"); use the first. */
-    size_t n = 0;
-    while (n < lang_len && lang[n] != ' ' && lang[n] != '{' && lang[n] != ',') n++;
-    Lang *l = find_lang(lang, n);
+    Lang *l = info_lang(lang, lang_len);
     if (!l) return;
 
     /* The live preview re-parses the whole document on every edit, but
