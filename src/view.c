@@ -4,7 +4,7 @@
 #include "text.h"
 #include "emoji.h"
 #include "fonts.h"
-#include "math.h"
+#include "texmath.h"
 
 #define BODY_PX       16.0f
 #define MAX_WIDTH     920.0f

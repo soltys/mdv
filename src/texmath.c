@@ -11,7 +11,7 @@
  *           list of glyphs (by index) and filled rectangles.
  *   draw    the list, at a position, with mdv's text engine.
  */
-#include "math.h"
+#include "texmath.h"
 #include "assets.h"
 #include "text.h"
 

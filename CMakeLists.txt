@@ -83,8 +83,8 @@ add_executable(mdv
     src/links.c
     src/links.h
     src/slug.h
-    src/math.c
-    src/math.h
+    src/texmath.c
+    src/texmath.h
     src/tabs.c
     src/tabs.h
     src/watch.c
@@ -179,7 +179,7 @@ target_link_libraries(mdv PRIVATE
     SDL3::SDL3-static
     SDL3_ttf::SDL3_ttf-static
     freetype  # mdv_text rasterises subpixel glyphs itself (SDL_ttf vendors it)
-    harfbuzz  # math.c reads the OpenType MATH table (hb_ot_math, SDL_ttf vendors it)
+    harfbuzz  # texmath.c reads the OpenType MATH table (hb_ot_math, SDL_ttf vendors it)
     SDL3_image::SDL3_image-static
     mdv_tree_sitter
     mdv_ts_markdown

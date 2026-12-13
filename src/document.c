@@ -2,7 +2,7 @@
 #include "emoji.h"
 #include "fonts.h"
 #include "highlight.h"
-#include "math.h"
+#include "texmath.h"
 #include "slug.h"
 #include "timing.h"
 
@@ -1209,7 +1209,7 @@ static void emit_reparsed(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint3
 }
 
 /* $x$, $$x$$: the formula's source, delimiters included, as one ST_MATH
- * span; the view typesets it (math.c), copying it gives the LaTeX back.
+ * span; the view typesets it (texmath.c), copying it gives the LaTeX back.
  * A $...$ that GitHub would not take as math ("$env:PATH and $x",
  * "costs $5 and $10") is text: its first "$" is literal and the rest is
  * parsed again, so a later "$" can still start math. */
