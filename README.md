@@ -389,8 +389,9 @@ see its README.
    start of a new build is the slowest thing of all. Each font is unpacked
    once, on a worker thread where possible: the body and fallback fonts on
    the font thread, the other faces right after it.
-5. The tree-sitter grammars' parse tables (megabytes, mostly zeros) are
-   stored zstd-compressed too (a few percent of that). The highlighting
+5. The tree-sitter grammars' data tables (parse tables, parse actions, lex
+   modes, symbol maps; ~23 MB, mostly zeros) are stored zstd-compressed too
+   (about 1 MB); only the lexer functions, which are code, stay as they are. The highlighting
    grammars are unpacked on the loader thread the first time a code block in
    that language is highlighted. The two Markdown grammars every document
    needs are unpacked on the first load: the block grammar on the loader

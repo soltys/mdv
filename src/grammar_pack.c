@@ -19,17 +19,20 @@ int mdv_grammar_unpack(MdGrammarPack *pack, size_t size)
         else SDL_Delay(1);
     }
     TIMING_MARK("(work before unpacking)");
-    const size_t a = pack->parse_table_size, b = pack->small_parse_table_size;
-    unsigned char *raw = SDL_malloc(a + b);
-    size_t got = raw ? ZSTD_decompress(raw, a + b, pack->data, size) : 0;
-    const int ok = raw && !ZSTD_isError(got) && got == a + b;
+    size_t total = 0;
+    for (int i = 0; i < pack->count; ++i) total += pack->sizes[i];
+    unsigned char *raw = SDL_malloc(total);
+    size_t got = raw ? ZSTD_decompress(raw, total, pack->data, size) : 0;
+    const int ok = raw && !ZSTD_isError(got) && got == total;
     if (ok) {
-        SDL_memcpy(pack->parse_table, raw, a);
-        SDL_memcpy(pack->small_parse_table, raw + a, b);
+        const unsigned char *at = raw;
+        for (int i = 0; i < pack->count; at += pack->sizes[i], ++i) {
+            SDL_memcpy(pack->tables[i], at, pack->sizes[i]);
+        }
     }
     SDL_free(raw);
-    TIMING_EVENT("unpack %s parse tables (%.2f -> %.2f MB)", pack->name,
-                 (double)size / (1024.0 * 1024.0), (double)(a + b) / (1024.0 * 1024.0));
+    TIMING_EVENT("unpack %s tables (%.2f -> %.2f MB)", pack->name,
+                 (double)size / (1024.0 * 1024.0), (double)total / (1024.0 * 1024.0));
     SDL_SetAtomicInt(state, ok ? 2 : 3);
     return ok;
 }

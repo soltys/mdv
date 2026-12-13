@@ -5,69 +5,101 @@ include(FetchContent)
 
 set(MDV_GRAMMAR_LIBS "")
 
-# The parse tables of these grammars are most of mdv.exe (~13 MB, mostly
-# zeros). With MDV_PACK_GRAMMARS they are stored zstd-compressed instead
-# (well under 1 MB) and unpacked the first time a code block in that
-# language is highlighted: a smaller exe is faster for Windows and
-# antivirus to load on every start. How:
+# The data tables of these grammars (parse tables, parse actions, lex modes,
+# symbol maps, ...) are most of mdv.exe (~23 MB, mostly zeros). With
+# MDV_PACK_GRAMMARS they are stored zstd-compressed instead (about 1 MB)
+# and unpacked the first time the grammar is used: a smaller exe is faster
+# for Windows and antivirus to load on every start. How:
 #   1. tools/ts_pack.c is built once per grammar around the original
-#      parser.c and writes the two tables, compressed, as generated C.
+#      parser.c and writes all its tables, compressed, as generated C.
 #   2. mdv compiles an edited copy of parser.c (made here, at configure
 #      time) whose tables are uninitialised arrays (no space in the file)
 #      and whose tree_sitter_<id>() unpacks them on first use
 #      (src/grammar_pack.c).
-option(MDV_PACK_GRAMMARS "Store the tree-sitter grammars' parse tables compressed" ON)
+option(MDV_PACK_GRAMMARS "Store the tree-sitter grammars' tables compressed" ON)
 
-# Replaces the C definition that starts with <head> (up to the "};" line
-# that ends it) with <replacement>.
-function(_mdv_cut_definition var head replacement file)
-    string(FIND "${${var}}" "${head}" _at)
-    if(_at EQUAL -1)
-        message(FATAL_ERROR "${file}: '${head}' not found; set MDV_PACK_GRAMMARS=OFF")
+# Writes generated/ts_<id>/parser.c: the grammar's parser.c with every
+# static const data table (parse tables, parse actions, lex modes, symbol
+# maps, character sets, ...: all but the name strings, which hold
+# pointers) turned into an uninitialised array, and ts_<id>_tables.h, the
+# list of those tables in file order for tools/ts_pack.c and the unpacker.
+# The lexer functions are code and stay as they are.
+set(_MDV_PACK_FORMAT "mdv grammar pack v2")
+function(_mdv_packed_parser id src out tables_h)
+    if(EXISTS "${out}" AND EXISTS "${tables_h}" AND NOT "${src}" IS_NEWER_THAN "${out}")
+        file(STRINGS "${out}" _first LIMIT_COUNT 1)
+        if(_first MATCHES "${_MDV_PACK_FORMAT}")
+            return()
+        endif()
     endif()
-    string(SUBSTRING "${${var}}" ${_at} -1 _rest)
-    string(FIND "${_rest}" "\n};\n" _len)
-    if(_len EQUAL -1)
-        message(FATAL_ERROR "${file}: end of '${head}' not found; set MDV_PACK_GRAMMARS=OFF")
+    message(STATUS "Preparing the ${id} grammar for packed tables")
+    file(READ "${src}" _rest)
+    set(_c "")
+    set(_tables "")
+    set(_count 0)
+    while(TRUE)
+        string(FIND "${_rest}" "\nstatic const " _at)
+        if(_at EQUAL -1)
+            break()
+        endif()
+        math(EXPR _at "${_at} + 1")
+        string(SUBSTRING "${_rest}" 0 ${_at} _keep)
+        string(APPEND _c "${_keep}")
+        string(SUBSTRING "${_rest}" ${_at} -1 _rest)
+        string(FIND "${_rest}" "\n" _eol)
+        string(SUBSTRING "${_rest}" 0 ${_eol} _line)
+        if(_line MATCHES "^static const ([A-Za-z_][A-Za-z0-9_]*) ([A-Za-z_][A-Za-z0-9_]*)((\\[[A-Za-z0-9_]*\\])+) = {$")
+            set(_type "${CMAKE_MATCH_1}")
+            set(_name "${CMAKE_MATCH_2}")
+            set(_dims "${CMAKE_MATCH_3}")
+            if(_dims MATCHES "^\\[\\]")
+                string(SUBSTRING "${_dims}" 2 -1 _dims)
+                set(_dims "[MDV_TS_N_${_name}]${_dims}")
+            endif()
+            string(FIND "${_rest}" "\n};\n" _end)
+            if(_end EQUAL -1)
+                message(FATAL_ERROR "${src}: end of ${_name} not found; set MDV_PACK_GRAMMARS=OFF")
+            endif()
+            math(EXPR _end "${_end} + 4")
+            string(SUBSTRING "${_rest}" ${_end} -1 _rest)
+            string(APPEND _c "static ${_type} ${_name}${_dims}; /* packed */\n")
+            string(APPEND _tables "MDV_TS_TABLE(${_name})\n")
+            math(EXPR _count "${_count} + 1")
+        endif()
+    endwhile()
+    string(APPEND _c "${_rest}")
+    if(NOT _tables MATCHES "MDV_TS_TABLE\\(ts_parse_table\\)")
+        message(FATAL_ERROR "${src}: ts_parse_table not found; set MDV_PACK_GRAMMARS=OFF")
     endif()
-    string(SUBSTRING "${${var}}" 0 ${_at} _before)
-    math(EXPR _skip "${_len} + 4")
-    string(SUBSTRING "${_rest}" ${_skip} -1 _after)
-    set(${var} "${_before}${replacement}\n${_after}" PARENT_SCOPE)
-endfunction()
-
-# Writes generated/ts_<id>/parser.c: the grammar's parser.c without its
-# parse tables, see above.
-function(_mdv_packed_parser id src out)
-    if(EXISTS "${out}" AND NOT "${src}" IS_NEWER_THAN "${out}")
-        return()
-    endif()
-    message(STATUS "Preparing the ${id} grammar for packed parse tables")
-    file(READ "${src}" _c)
-    _mdv_cut_definition(_c
-        "static const uint16_t ts_parse_table[LARGE_STATE_COUNT][SYMBOL_COUNT] = {"
-        "static uint16_t ts_parse_table[LARGE_STATE_COUNT][SYMBOL_COUNT]; /* packed */" "${src}")
-    _mdv_cut_definition(_c
-        "static const uint16_t ts_small_parse_table[] = {"
-        "static uint16_t ts_small_parse_table[MDV_TS_SMALL_PARSE_TABLE_LEN]; /* packed */" "${src}")
     set(_fn "TS_PUBLIC const TSLanguage *tree_sitter_${id}(void) {")
     string(FIND "${_c}" "${_fn}" _at)
     if(_at EQUAL -1)
         message(FATAL_ERROR "${src}: '${_fn}' not found; set MDV_PACK_GRAMMARS=OFF")
     endif()
     string(REPLACE "${_fn}" "static const TSLanguage *mdv_unpacked_language(void) {" _c "${_c}")
-    file(WRITE "${out}" "/* Generated by cmake/Grammars.cmake from ${src}:
- * the parse tables are filled from mdv_ts_${id}_pack on first use. */
+    file(WRITE "${tables_h}" "/* Generated by cmake/Grammars.cmake: the ${_count} data tables of the
+ * ${id} grammar, in the order they are packed. */
+${_tables}")
+    file(WRITE "${out}" "/* ${_MDV_PACK_FORMAT}. Generated by cmake/Grammars.cmake from ${src}:
+ * the data tables are filled from mdv_ts_${id}_pack on first use. */
 #include \"ts_${id}_pack.h\"
 ${_c}
 #include \"grammar_pack.h\"
 extern const unsigned char mdv_ts_${id}_pack[];
 extern const size_t mdv_ts_${id}_pack_len;
+static void *const mdv_tables[] = {
+#define MDV_TS_TABLE(n) (void *)n,
+#include \"ts_${id}_tables.h\"
+#undef MDV_TS_TABLE
+};
+static const size_t mdv_sizes[] = {
+#define MDV_TS_TABLE(n) sizeof n,
+#include \"ts_${id}_tables.h\"
+#undef MDV_TS_TABLE
+};
 static MdGrammarPack mdv_pack = {
-    {0}, mdv_ts_${id}_pack,
-    ts_parse_table, sizeof ts_parse_table,
-    ts_small_parse_table, sizeof ts_small_parse_table,
-    \"${id}\",
+    {0}, mdv_ts_${id}_pack, mdv_tables, mdv_sizes,
+    (int)(sizeof mdv_sizes / sizeof mdv_sizes[0]), \"${id}\",
 };
 const TSLanguage *tree_sitter_${id}(void) {
   return mdv_grammar_unpack(&mdv_pack, mdv_ts_${id}_pack_len) ? mdv_unpacked_language() : NULL;
@@ -80,18 +112,21 @@ endfunction()
 function(_mdv_grammar_library id _src _scanner)
     if(MDV_PACK_GRAMMARS)
         set(_gen "${CMAKE_CURRENT_BINARY_DIR}/generated/ts_${id}")
-        _mdv_packed_parser(${id} "${_src}/parser.c" "${_gen}/parser.c")
+        _mdv_packed_parser(${id} "${_src}/parser.c" "${_gen}/parser.c"
+            "${_gen}/ts_${id}_tables.h")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_src}/parser.c")
         # The build-time packer, around the original parser.c.
         add_executable(mdv_ts_pack_${id} tools/ts_pack.c ${_scanner})
         target_compile_definitions(mdv_ts_pack_${id} PRIVATE MDV_PARSER_C="${_src}/parser.c")
-        target_include_directories(mdv_ts_pack_${id} PRIVATE "${_src}")
+        target_include_directories(mdv_ts_pack_${id} PRIVATE "${_src}" "${_gen}")
+        target_compile_definitions(mdv_ts_pack_${id} PRIVATE
+            MDV_TABLES_H="ts_${id}_tables.h")
         target_link_libraries(mdv_ts_pack_${id} PRIVATE mdv_zstd_tools mdv_tree_sitter)
         add_custom_command(
             OUTPUT "${_gen}/pack.c" "${_gen}/ts_${id}_pack.h"
             COMMAND mdv_ts_pack_${id} "${_gen}/pack.c" "${_gen}/ts_${id}_pack.h" ${id}
             DEPENDS mdv_ts_pack_${id}
-            COMMENT "Packing the ${id} grammar's parse tables"
+            COMMENT "Packing the ${id} grammar's tables"
             VERBATIM)
         add_library(mdv_ts_${id} STATIC "${_gen}/parser.c" "${_gen}/pack.c"
             "${_gen}/ts_${id}_pack.h" ${_scanner})
