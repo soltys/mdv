@@ -3309,6 +3309,7 @@ static void sync_editor_to_viewer(void)
 
 int main(int argc, char **argv)
 {
+    cli_harden_process();
     /* mdv [-e | --edit] [file.md ...]; --help and --version end here. */
     TIMING_INIT();
     CliOptions opts;

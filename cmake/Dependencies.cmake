@@ -57,6 +57,13 @@ set(SDLIMAGE_AVIF         OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_JXL          OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_TIF          OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_WEBP         OFF CACHE BOOL "" FORCE)
+# Images come from documents (and the web): decoders nobody puts in a
+# Markdown file are only attack surface. IMG_Load picks the decoder from
+# the bytes, not the file name, so each one is reachable from any ![](x).
+# Kept: PNG, JPEG, GIF, BMP, SVG, QOI.
+foreach(_fmt ANI LBM PCX PNM TGA XCF XPM XV)
+    set(SDLIMAGE_${_fmt} OFF CACHE BOOL "" FORCE)
+endforeach()
 set(SDLIMAGE_SAMPLES      OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_TESTS        OFF CACHE BOOL "" FORCE)
 set(SDLIMAGE_INSTALL      OFF CACHE BOOL "" FORCE)

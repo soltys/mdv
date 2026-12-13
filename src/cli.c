@@ -413,6 +413,18 @@ static bool redirected(DWORD which, HANDLE *h)
 }
 #endif
 
+void cli_harden_process(void)
+{
+#ifdef _WIN32
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+    /* CreateProcess (and Neovim, which inherits it) skip the current
+     * folder when looking for a program given without a path. */
+    SetEnvironmentVariableW(L"NoDefaultCurrentDirectoryInExePath", L"1");
+    /* SDL hands child processes its own copy of the environment. */
+    SDL_SetEnvironmentVariable(SDL_GetEnvironment(), "NoDefaultCurrentDirectoryInExePath", "1", true);
+#endif
+}
+
 bool cli_detach_from_console(void)
 {
 #ifdef _WIN32

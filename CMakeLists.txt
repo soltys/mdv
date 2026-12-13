@@ -226,10 +226,16 @@ else()
 endif()
 
 if(MSVC)
-    target_compile_options(mdv PRIVATE /W4 /utf-8 /permissive- /Gy /Gw /Oi
-        $<$<CONFIG:Release,MinSizeRel>:/GS->)
+    # Stack cookies (/GS, MSVC's default) stay on: mdv parses documents
+    # from anyone, and a stack overflow should stop the program rather than
+    # run an attacker's code. The cost is a compare on return from functions
+    # with arrays on the stack.
+    target_compile_options(mdv PRIVATE /W4 /utf-8 /permissive- /Gy /Gw /Oi)
     target_compile_definitions(mdv PRIVATE _CRT_SECURE_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_options(mdv PRIVATE /OPT:REF /OPT:ICF /INCREMENTAL:NO)
+    # /DEPENDENTLOADFLAG:0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32): the DLLs
+    # mdv imports are looked for in System32 only, never next to mdv.exe
+    # (a portable copy in Downloads could sit next to a planted DLL).
+    target_link_options(mdv PRIVATE /OPT:REF /OPT:ICF /INCREMENTAL:NO /DEPENDENTLOADFLAG:0x800)
     # Windows loads every DLL in mdv.exe's import table (and their imports)
     # before main() runs. These are not needed to put the first page on
     # screen, or only later on: load them when first called instead. The
