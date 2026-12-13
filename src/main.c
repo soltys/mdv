@@ -392,6 +392,26 @@ static int tab_find(const char *path);
 static void activate_tab(int i, bool tell_nvim);
 
 /* A document for the tab on screen. */
+/* Frees cached images (textures) that no open tab's document uses. */
+static void mark_images(const Document *doc)
+{
+    if (!doc) return;
+    for (uint32_t i = 0; i < doc->span_count; ++i) {
+        const Span *sp = &doc->spans[i];
+        if ((sp->style & ST_IMAGE) && sp->url_len)
+            images_mark(doc->path, document_str(doc, sp->url), sp->url_len);
+    }
+}
+
+static void sweep_images(void)
+{
+    app.sweep_images = false;
+    images_mark_begin();
+    mark_images(app.view.doc);
+    for (int i = 0; i < app.tab_count; ++i) mark_images(app.tabs[i]->doc);
+    images_sweep();
+}
+
 static void show_document(Document *doc)
 {
     Tab *t = cur_tab();
@@ -401,6 +421,7 @@ static void show_document(Document *doc)
      * path spelling (relative on the command line, absolute from nvim). */
     bool follow = editor_visible() && app.nvim.attached && app.nvim.top_line > 0;
     view_set_document(&app.view, doc, same_file || follow);
+    app.sweep_images = true;
     if (follow) follow_editor();
     TIMING_MARK("lay out first screen (%d of %d blocks)", app.view.laid, doc->block_count);
     outline_sync(&app.outline, doc);
@@ -437,6 +458,7 @@ static void deliver_document(Document *doc)
         if (i != app.active) { /* parked until the tab is shown */
             document_free(t->doc);
             t->doc = doc;
+            app.sweep_images = true;
             return;
         }
         /* With Neovim, the tab on screen shows its buffer instead. */
@@ -2462,6 +2484,7 @@ static void activate_tab(int i, bool tell_nvim)
     Document *doc = t->doc;
     t->doc = NULL;
     view_set_document(&app.view, doc, false);
+    app.sweep_images = true;
     outline_sync(&app.outline, doc);
     if (doc && !doc->error) {
         if (t->pending_anchor || t->pending_scroll >= 0) {
@@ -2539,6 +2562,7 @@ static void close_tab(int i)
         update_title();
         tabbar_drop_texts(&app.tabbar);
         relayout();
+        app.sweep_images = true;
         return;
     }
     char *path = t->path ? SDL_strdup(t->path) : NULL;
@@ -2554,6 +2578,7 @@ static void close_tab(int i)
     app.tabbar.shown_active = -1;
     tabbar_drop_texts(&app.tabbar);
     if (app.tab_count == 1) relayout(); /* the strip goes away */
+    app.sweep_images = true;
     app.dirty = true;
 }
 
@@ -3216,6 +3241,7 @@ static bool handle_event(const SDL_Event *e)
                 view_relayout(&app.view);
                 TIMING_EVENT("relayout for image sizes");
                 app.dirty = true;
+                if (images_sweep_due()) app.sweep_images = true;
             }
             if (app.nvim_ok && nvim_has_exited(&app.nvim)) return false;
         }
@@ -3478,6 +3504,7 @@ int main(int argc, char **argv)
         } while (running && SDL_PollEvent(&e));
         if (running && app.viewer_scrolled) sync_editor_to_viewer();
         if (running) sync_notepad();
+        if (running && app.sweep_images) sweep_images();
         if (running && app.dirty) render();
         if (running && !app.preloaded && window_shown && app.view.doc) preload_tabs();
     }

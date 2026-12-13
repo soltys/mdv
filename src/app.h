@@ -143,6 +143,7 @@ typedef struct App {
     int win_x, win_y, win_w, win_h;
     bool win_known;
     bool dirty;
+    bool sweep_images;   /* the open documents changed: free unused images */
     bool quitting;
 } App;
 

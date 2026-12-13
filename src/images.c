@@ -226,6 +226,7 @@ Image *images_get(const char *doc_path, const char *url, size_t url_len)
     }
     Image *img = SDL_calloc(1, sizeof(Image));
     img->key = key;
+    img->marked = true; /* asked for by the document on screen */
     if (cache_count == cache_cap) {
         cache_cap = cache_cap ? cache_cap * 2 : 16;
         cache = SDL_realloc(cache, sizeof(Image *) * (size_t)cache_cap);
@@ -284,6 +285,55 @@ bool images_loading(void)
     for (int i = 0; i < cache_count && !loading; ++i) loading = cache[i]->state == IMAGE_LOADING;
     SDL_UnlockMutex(lock);
     return loading;
+}
+
+void images_mark_begin(void)
+{
+    for (int i = 0; i < cache_count; ++i) cache[i]->marked = false;
+}
+
+void images_mark(const char *doc_path, const char *url, size_t url_len)
+{
+    if (cache_count == 0) return;
+    char *key = resolve(doc_path, url, url_len);
+    if (!key) return;
+    for (int i = 0; i < cache_count; ++i) {
+        if (SDL_strcmp(cache[i]->key, key) == 0) {
+            cache[i]->marked = true;
+            break;
+        }
+    }
+    SDL_free(key);
+}
+
+bool images_sweep_due(void)
+{
+    bool due = false;
+    SDL_LockMutex(lock);
+    for (int i = 0; i < cache_count && !due; ++i)
+        due = !cache[i]->marked && cache[i]->state != IMAGE_LOADING;
+    SDL_UnlockMutex(lock);
+    return due;
+}
+
+void images_sweep(void)
+{
+    int kept = 0;
+    SDL_LockMutex(lock);
+    for (int i = 0; i < cache_count; ++i) {
+        Image *img = cache[i];
+        /* A worker still writes into an image that is loading. */
+        if (img->marked || img->state == IMAGE_LOADING) {
+            cache[kept++] = img;
+            continue;
+        }
+        if (img->texture) SDL_DestroyTexture(img->texture);
+        if (img->surface) SDL_DestroySurface(img->surface);
+        SDL_free(img->key);
+        SDL_free(img);
+    }
+    cache_count = kept;
+    SDL_UnlockMutex(lock);
 }
 
 void images_shutdown(void)
