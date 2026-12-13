@@ -10,7 +10,7 @@ GitHub-flavoured Markdown: headings, tables, task lists, code with syntax
 highlighting, images (local and http/https), links, emoji, YAML front
 matter, GitHub alerts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`,
 `[!CAUTION]`, drawn as coloured callouts), LaTeX math (`$x_1$`, `$$...$$`,
-` ```math `, drawn as text with GitHub's `$` rules), `[[_TOC_]]` (a list of
+` ```math `, typeset like TeX, with GitHub's `$` rules), `[[_TOC_]]` (a list of
 links to the headings) and the simple HTML that READMEs use (`<br>`,
 `<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<code>`, `<a href>`, `<a name>`,
 `<img width>`, `<details>`/`<summary>`, `<h1>`..`<h6>`, `align="center"`,
@@ -41,8 +41,8 @@ mdv path\to\file.md
 - `--dark` / `--light`: force a theme for this run.
 - `--sans` / `--serif`: body font for this run.
 - Without these, mdv uses what the user chose last time: it remembers the
-  theme (light, dark or following Windows), font, zoom, split orientation
-  and window place in `%LOCALAPPDATA%\soltys\mdv\settings.ini`. Do not
+  theme (light, dark or following Windows), font, zoom, text size, split
+  orientation and window place in `%LOCALAPPDATA%\soltys\mdv\settings.ini`. Do not
   pass `--dark` / `--light` / `--sans` unless the user asks; do not edit
   settings.ini.
 - `mdv --png FILE.md [-o OUT.png|FOLDER] [--width PX] [--scale N]`: render
@@ -65,6 +65,7 @@ mdv path\to\file.md
 - If `mdv` is not on PATH, it is in mdv's install folder, by default
   `%LOCALAPPDATA%\soltys\mdv\mdv.exe`.
 - In the window: F1 lists shortcuts, Ctrl+Shift+T shows an outline,
-  Ctrl+F searches, F7 or the Aa button switches the font, F8 or the sun /
+  Ctrl+F searches, Ctrl+= / Ctrl+- zoom, Ctrl+Shift+= / Ctrl+Shift+-
+  change the text size, F7 or the Aa button switches the font, F8 or the sun /
   moon button in the title bar switches light / dark, F12 saves the whole
   page as a PNG.

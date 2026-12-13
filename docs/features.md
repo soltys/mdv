@@ -387,7 +387,8 @@ with GitHub's icon.
 
 Inline `code` and fenced blocks with syntax highlighting. Move the mouse over
 a block and click the button in its top-right corner to copy its code. The
-language after the opening fence picks the grammar:
+language after the opening fence picks the grammar, and every language in
+the document is highlighted, however many there are:
 
 | Language   | Fence names |
 |------------|-------------|
@@ -401,7 +402,7 @@ language after the opening fence picks the grammar:
 | Rust       | `rust` `rs` |
 | Go         | `go` `golang` |
 | Lua        | `lua` `luau` |
-| YAML       | `yaml` `yml` |
+| YAML       | `yaml` `yml` `frontmatter` |
 | PowerShell | `powershell` `ps1` `psm1` `psd1` `pwsh` `posh` |
 | XML        | `xml` `xsd` `xsl` `xslt` `xhtml` `svg` `rss` `atom` `xaml` `axaml` `csproj` `vbproj` `fsproj` `vcxproj` `props` `targets` `nuspec` `resx` `plist` `wsdl` `manifest` |
 | Bicep      | `bicep` `bicepparam` |

@@ -16,7 +16,8 @@
   Emoji and Noto Sans Math / Symbols 2 (arrows, math, check marks) embedded in
   the executable
 * Ships as a single `mdv.exe`: every dependency and the C runtime are linked
-  statically, fonts are Win32 resources read in place from the mapped image
+  statically, fonts and grammar tables are zstd-compressed Win32 resources
+  unpacked on worker threads when first needed
 
 ## ![](art/png/hammer@3x.png) Building
 
@@ -39,6 +40,11 @@ Or step by step:
 cmake --preset vs2026
 cmake --build --preset release      :: or: --preset debug
 ```
+
+The build presets compile in parallel: MSBuild builds projects side by side
+(`CMAKE_BUILD_PARALLEL_LEVEL` = number of processors) and `/MP` compiles the
+files of each project in parallel (`-DMDV_PARALLEL_COMPILE=OFF` turns `/MP`
+off; Ninja is parallel anyway).
 
 `build\vs2026\mdv.sln` can also be opened in Visual Studio, or open the folder
 directly and pick a preset there.
@@ -124,7 +130,7 @@ plain version.
 ### CI and releases
 
 `.github/workflows/ci.yml` builds mdv.exe and the installer with MSVC on a
-`windows-2025` runner (Visual Studio 2026), checks `mdv --version`, and keeps
+`windows-2025` runner (Visual Studio 2026) with a parallel build, checks `mdv --version`, and keeps
 both as the run's artifacts. It runs only when started by hand: Actions > CI >
 Run workflow. To release, bump the version in `project()`, push, and run the
 workflow on `main` with *release* ticked: it publishes GitHub release
@@ -178,8 +184,9 @@ it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
 title bar switches the text between Source Serif 4 (the default) and Open Sans
 (same as F7); the sun / moon button next to it switches the theme (F8). mdv
-remembers the theme, font, zoom, split orientation and window place between
-runs (`%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install)). When the file changes on disk (another editor, git, a script),
+remembers the theme, font, zoom, text size, split orientation, editor side
+and window place between runs, in `%LOCALAPPDATA%\soltys\mdv\settings.ini`
+(next to mdv.exe in a default install). When the file changes on disk (another editor, git, a script),
 the preview reloads by itself and keeps its place. Without `nvim` 0.12+ on `PATH` (and where the Notepad-style editor is not
 available), mdv stays a viewer and says why when you ask for the editor.
 
@@ -240,12 +247,13 @@ unsaved changes are never dropped silently.
   (nested, ordered, task lists), horizontal rules
 * Bold, italic, strikethrough, inline code, escapes, HTML entities
 * Simple HTML: `<br>`, `<kbd>`, `<sub>`/`<sup>`, `<b>`/`<i>`/`<del>`/`<code>`, `<a href>`,
-  `<img width>`, `<details>`/`<summary>` (shown open), `<h1>`..`<h6>`, `align="center"`;
+  `<a name>` / `id=` anchors, `<span style="color">` / `<font color>`, `<img width>`, `<details>`/`<summary>` (shown open), `<h1>`..`<h6>`, `align="center"`;
   comments hidden; `<table>`/`<pre>`/`<svg>` stay as source
 * Links (inline, reference, autolinks, e-mail); click to open, `.md` links
   open in mdv
 * Tables with column alignment and inline formatting in cells
-* YAML front matter shown as a highlighted YAML block (see docs/features.md)
+* YAML front matter shown as a highlighted YAML block labelled `frontmatter`,
+  its http(s) URLs clickable (see docs/features.md); TOML front matter hidden
 * Images (PNG, JPG, GIF, BMP, SVG, QOI, ...) loaded in the background,
   relative to the document; http/https images are downloaded in the
   background (alt text shows until they arrive or if the download fails)
@@ -254,12 +262,18 @@ unsaved changes are never dropped silently.
 * Fenced code with syntax highlighting (tree-sitter) for C, C++, C#, Python,
   JavaScript, JSON, Bash, Rust, Go, Lua, YAML, PowerShell, XML, Bicep,
   Razor, HTML, CSS, Markdown and Gherkin, in Catppuccin colours (Latte
-  light, Mocha dark)
+  light, Mocha dark); every language in a document is highlighted, in
+  parallel
 * LaTeX math (`$x_1$`, `$$...$$`, ` ```math `) typeset like TeX: real
   fractions, roots, nested scripts, limits, stretchy brackets, accents,
   matrices, cases and aligned rows, using the OpenType MATH table of the
   embedded Noto Sans Math (no extra font, no extra library: HarfBuzz reads
-  it); GitHub's rules for which `$` starts math; `[[_TOC_]]` tables of contents
+  it); GitHub's rules for which `$` starts math
+* Mermaid flowcharts, sequence and class diagrams and Gantt charts drawn
+  natively (no browser, no network); a button switches a diagram to its
+  source. Other diagram types stay code, with a button that opens them on
+  mermaid.live or kroki.io
+* `[[_TOC_]]` tables of contents
 * Light/dark theme following Windows
 * Text is drawn without hinting (the fonts' own shapes and spacing, smooth
   anti-aliasing); code and the editor use full hinting so columns line up.
@@ -375,8 +389,8 @@ see its README.
    start of a new build is the slowest thing of all. Each font is unpacked
    once, on a worker thread where possible: the body and fallback fonts on
    the font thread, the other faces right after it.
-5. The syntax highlighting grammars' parse tables (11 MB, mostly zeros)
-   are stored zstd-compressed too (0.4 MB) and unpacked on the loader thread
+5. The syntax highlighting grammars' parse tables (megabytes, mostly zeros)
+   are stored zstd-compressed too (a few percent of that) and unpacked on the loader thread
    the first time a code block in that language is highlighted. A build-time
    helper (`tools/ts_pack.c`) packs them; `-DMDV_PACK_GRAMMARS=OFF` links the
    grammars as they are.
@@ -449,9 +463,20 @@ installing.
 
 | File | Purpose |
 | --- | --- |
-| `src/main.c` | Startup, event loop, split layout, input routing |
+| `src/main.c` | Startup, event loop, split layout, input routing, F1 help |
+| `src/cli.c` | Command line options, `--help` / `--version` text, console handling |
+| `src/chrome.c` | Custom title bar (window procedure wrapper, buttons, Snap Layouts) |
+| `src/tabs.c`, `src/outline.c` | Tab strip; outline panel (Ctrl+Shift+T) |
+| `src/settings.c` | settings.ini: theme, font, zoom, text size, split, window place |
+| `src/watch.c` | Reload when the open file changes on disk |
+| `src/links.c`, `src/slug.c` | Where local links and images point; GitHub-style heading anchors |
+| `src/export.c` | Headless `--png` rendering |
+| `src/clipboard.c` | Copy as rich text (Windows HTML Format) and plain text |
 | `src/document.c` | tree-sitter block + inline parsing into blocks and styled spans |
 | `src/view.c` | Rich-text layout engine and preview drawing |
+| `src/texmath.c` | TeX math typesetting with the OpenType MATH table |
+| `src/mermaid_*.c` | Native Mermaid diagrams: parse, layout, draw |
+| `src/diagram.c` | Links that open other diagram code blocks on mermaid.live / kroki.io |
 | `src/highlight.c`, `src/regex.c` | Code block highlighting with tree-sitter queries |
 | `src/grammar_pack.c`, `tools/ts_pack.c` | Compressed grammar parse tables: unpacking at run time, packing at build time |
 | `src/nvim.c`, `src/msgpack.c` | Neovim process and msgpack-RPC UI client |
@@ -459,7 +484,8 @@ installing.
 | `src/notepad.c` | Notepad-style editor pane (rich edit control) when Neovim is missing or with `--notepad` |
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
-| `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading |
+| `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading (local files and http/https) |
+| `src/timing.c` | Startup timing log (`MDV_TIMING_LOG`) |
 | `src/version.c`, `cmake/VersionInfo.cmake` | Version strings: number from `project()`, git build number and commit |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
@@ -468,7 +494,11 @@ installing.
 
 ## ![](art/png/ok@3x.png) Status
 
-All four planned steps are in: skeleton and fast start, full viewer, embedded
-Neovim with split view, and code highlighting / scroll sync / startup polish.
+Version 0.7.0. All four planned steps are in (skeleton and fast start, full
+viewer, embedded Neovim with split view, code highlighting / scroll sync /
+startup polish), and since then tabs, outline, search, zoom and text size,
+saved settings, a custom title bar, GitHub alerts, TeX math, native Mermaid
+diagrams, headless `--png`, the Notepad-style fallback editor, the installer
+and CI. Known gaps: HTML tables, `<pre>` and `<svg>` are shown as source.
 
 ![](art/png/palette-strip@16x.png)
