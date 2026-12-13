@@ -703,50 +703,51 @@ static const char *const HELP[][2] = {
     {"[F1]", "Show / hide this help"},
     {"[F2]", "Copy the full path (or the title bar button)"},
     {"[F5]", "Reload the file from disk"},
-    {"[F7]", "Switch between sans-serif and serif text"},
-    {"[F8]", "Light / dark theme (also the sun / moon button)"},
     {"[F12]", "Save the preview as a PNG image"},
-    {NULL, "Layout"},
+    {"[Ctrl]+[Q]", "Quit (preview focused)"},
+    {NULL, "Appearance"},
+    {"[F8]", "Light / dark theme (also the sun / moon button)"},
+    {"[F7]", "Sans-serif / serif text (also the Aa button)"},
+    {"[Ctrl]+[=] / [\xE2\x88\x92] / [0], [Ctrl]+wheel", "Zoom in / out / 100% (numpad too)"},
+    {"[Ctrl]+[Shift]+[=] / [\xE2\x88\x92] / [0]", "Text size 10 to 32 px / 16 px (remembered)"},
+    {NULL, "Editor and panes"},
     {"[Ctrl]+[Shift]+[S]", "Editor beside the preview on / off"},
     {"[Ctrl]+[Shift]+[E]", "Editor only on / off"},
     {"[Ctrl]+[Shift]+[O]", "Side by side / stacked"},
     {"[Ctrl]+[Shift]+[X]", "Swap which side the editor is on"},
-    {"[Ctrl]+[Shift]+[T]", "Outline of the headings on / off"},
     {"[Ctrl]+[Shift]+[Tab]", "Move focus: editor / preview"},
-    {NULL, "Tabs (one per open file)"},
-    {"[Ctrl]+[Tab], [Ctrl]+[PgDn]", "Next tab"},
-    {"[Ctrl]+[PgUp]", "Previous tab (Ctrl+Shift+Tab with one pane)"},
-    {"[Ctrl]+[1] ... [8], [Ctrl]+[9]", "Tab 1 to 8, the last tab (preview focused)"},
-    {"[Ctrl]+[Shift]+[PgUp] / [PgDn]", "Move the tab left / right (or drag it)"},
-    {"[Ctrl]+[W], [Ctrl]+[F4]", "Close the tab (or its x, or a middle click)"},
-    {"[Ctrl]+click a link", "Open a .md link in a new tab (or middle click)"},
-    {NULL, NULL},
-    {NULL, "Files"},
-    {"[Ctrl]+[Shift]+[N]", "Open files in new tabs (or drop them on mdv)"},
-    {"[Ctrl]+[O]", "Open files (preview focused)"},
-    {"[Ctrl]+[Q]", "Quit (preview focused)"},
-    {"[Alt]+[\xE2\x86\x90] / [\xE2\x86\x92]", "Back / forward (or the mouse side buttons)"},
-    {"mdv.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
-    {NULL, "Preview"},
-    {"Wheel, [PgUp] / [PgDn]", "Scroll (the editor follows)"},
-    {"Scroll bar", "Drag the thumb, click above / below for a page"},
-    {"[Shift]+wheel", "Scroll a wide code block sideways"},
-    {"[Space], [Home] / [End]", "A page down, to the start / end"},
-    {"[j] / [k]", "A line down / up (5j: five lines)"},
-    {"[Ctrl]+[d] / [Ctrl]+[u]", "Half a page down / up"},
-    {"[Ctrl]+[b]", "A page up"},
-    {"[g][g] / [G]", "Start / end (42G: source line 42)"},
-    {"[Ctrl]+[F], [/], [?]", "Search (? searches backward)"},
-    {"[n] / [N], [F3] / [Shift]+[F3]", "Next / previous match"},
-    {"[Esc]", "Stop tinting the matches"},
-    {"[Ctrl]+[=] / [\xE2\x88\x92] / [0], [Ctrl]+wheel", "Zoom in / out / 100% (numpad + \xE2\x88\x92 0 too)"},
-    {"[Ctrl]+[Shift]+[=] / [\xE2\x88\x92] / [0]", "Text size 10 to 32 px / 16 px (remembered)"},
+    {"[Ctrl]+[Shift]+[T]", "Outline of the headings on / off"},
+    {NULL, "Select and copy"},
     {"Drag, [Shift]+click", "Select text"},
     {"[Ctrl]+[A]", "Select all"},
     {"[Ctrl]+[C]", "Copy as rich text"},
     {"[Ctrl]+[Shift]+[C]", "Copy as plain text"},
-    {"Click a link", "Open it (.md files and #headings in mdv)"},
     {"Code block button", "Copy the code"},
+    {NULL, NULL},
+    {NULL, "Files and tabs"},
+    {"[Ctrl]+[O]", "Open files (preview focused)"},
+    {"[Ctrl]+[Shift]+[N]", "Open files in new tabs (or drop them on mdv)"},
+    {"mdv.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
+    {"[Ctrl]+[PgDn] / [PgUp], [Ctrl]+[Tab]", "Next / previous tab"},
+    {"[Ctrl]+[1] ... [8], [Ctrl]+[9]", "Tab 1 to 8, the last tab (preview focused)"},
+    {"[Ctrl]+[Shift]+[PgUp] / [PgDn]", "Move the tab left / right (or drag it)"},
+    {"[Ctrl]+[W], [Ctrl]+[F4]", "Close the tab (or its x, or a middle click)"},
+    {NULL, "Moving around the preview"},
+    {"Wheel, [PgUp] / [PgDn]", "Scroll (the editor follows)"},
+    {"[Space], [Home] / [End]", "A page down, to the start / end"},
+    {"[j] / [k]", "A line down / up (5j: five lines)"},
+    {"[Ctrl]+[d] / [u] / [b]", "Half a page down / up, a page up"},
+    {"[g][g] / [G]", "Start / end (42G: source line 42)"},
+    {"[Shift]+wheel", "Scroll a wide code block sideways"},
+    {"Scroll bar", "Drag the thumb, click above / below for a page"},
+    {NULL, "Search"},
+    {"[Ctrl]+[F], [/], [?]", "Search (? searches backward)"},
+    {"[n] / [N], [F3] / [Shift]+[F3]", "Next / previous match"},
+    {"[Esc]", "Stop tinting the matches"},
+    {NULL, "Links"},
+    {"Click a link", "Open it (.md files and #headings in mdv)"},
+    {"[Ctrl]+click a link", "Open a .md link in a new tab (or middle click)"},
+    {"[Alt]+[\xE2\x86\x90] / [\xE2\x86\x92]", "Back / forward (or the mouse side buttons)"},
 };
 
 typedef struct HelpCol {
@@ -861,6 +862,33 @@ static float help_keys(const HelpKeys *k, SDL_Renderer *r, const char *spec, flo
     return cx - x;
 }
 
+static void help_scroll_by(float dy)
+{
+    const float to = SDL_clamp(app.help_scroll + dy, 0.0f, app.help_max);
+    if (to != app.help_scroll) app.dirty = true;
+    app.help_scroll = to;
+}
+
+/* Keys that scroll the help when it does not fit; false = not one of them
+ * (any other key closes it). */
+static bool help_key(SDL_Keycode key)
+{
+    if (app.help_max <= 0) return false;
+    const float line = 26.0f * display_scale();
+    int w = 0, h = 0;
+    SDL_GetRenderOutputSize(app.renderer, &w, &h);
+    const float screen = SDL_max(line, (float)h * 0.8f);
+    switch (key) {
+    case SDLK_DOWN: case SDLK_J: help_scroll_by(line * 2); return true;
+    case SDLK_UP: case SDLK_K: help_scroll_by(-line * 2); return true;
+    case SDLK_PAGEDOWN: case SDLK_SPACE: help_scroll_by(screen); return true;
+    case SDLK_PAGEUP: help_scroll_by(-screen); return true;
+    case SDLK_HOME: help_scroll_by(-app.help_max); return true;
+    case SDLK_END: help_scroll_by(app.help_max); return true;
+    default: return false;
+    }
+}
+
 static void draw_help(SDL_Renderer *r)
 {
     if (!app.show_help || !app.fonts_ok) return;
@@ -945,7 +973,15 @@ static void draw_help(SDL_Renderer *r)
             help_draw_text(head_font, ver, th->muted, panel.x + panel.w - pad - (float)vw,
                            panel.y + pad + (float)(th_h - vh) - 2.0f * s);
     }
-    const float top = panel.y + pad + title_h;
+    /* The title stays; the shortcuts scroll under it when the window is
+     * too small for all of them (wheel, arrows / j k, PgUp / PgDn, Home / End). */
+    const float body_top = panel.y + pad + title_h + (head - row); /* where the first heading starts */
+    const float body_view = panel.y + panel.h - body_top - pad * 0.5f;
+    app.help_max = SDL_max(0.0f, SDL_ceilf(body_h - (head - row) - body_view));
+    app.help_scroll = SDL_clamp(app.help_scroll, 0.0f, app.help_max);
+    SDL_Rect body_clip = {(int)panel.x, (int)body_top, (int)panel.w, (int)(panel.y + panel.h - body_top)};
+    SDL_SetRenderClipRect(r, &body_clip);
+    const float top = panel.y + pad + title_h - SDL_roundf(app.help_scroll);
     float x = panel.x + pad, y = top;
     for (int c = 0; c < 2; ++c) {
         if (c == 1 && two) {
@@ -963,6 +999,23 @@ static void draw_help(SDL_Renderer *r)
                            SDL_roundf(y + (row - (float)text_fh) * 0.5f));
             y += row;
         }
+    }
+    SDL_SetRenderClipRect(r, &clip);
+    if (app.help_scroll > 0) { /* a line under the title once the list is scrolled */
+        SDL_FRect line = {panel.x, body_top - 1.0f, panel.w, SDL_max(1.0f, SDL_floorf(s))};
+        SDL_SetRenderDrawColor(r, th->rule.r, th->rule.g, th->rule.b, 0xFF);
+        SDL_RenderFillRect(r, &line);
+    }
+    if (app.help_max > 0) {
+        /* A thin scroll bar along the panel's right edge. */
+        const float track_y = body_top, track_h = body_view;
+        const float total = body_view + app.help_max;
+        const float thumb_h = SDL_max(24.0f * s, track_h * body_view / total);
+        const float thumb_y = track_y + (track_h - thumb_h) * (app.help_scroll / app.help_max);
+        SDL_FRect thumb = {panel.x + panel.w - 9.0f * s, SDL_roundf(thumb_y), SDL_roundf(4.0f * s), SDL_roundf(thumb_h)};
+        SDL_Color c = th->muted;
+        c.a = 0x90;
+        fill_round_rect(r, thumb, thumb.w * 0.5f, c);
     }
     SDL_SetRenderClipRect(r, NULL);
 }
@@ -2769,10 +2822,12 @@ static bool handle_event(const SDL_Event *e)
     case SDL_EVENT_KEY_DOWN:
         if (e->key.key == SDLK_F1 && !(e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
             app.show_help = !app.show_help;
+            app.help_scroll = 0;
             app.dirty = true;
             break;
         }
         if (app.show_help) {
+            if (help_key(e->key.key)) break;
             /* Any other key just closes the help. */
             bool modifier = e->key.key == SDLK_LSHIFT || e->key.key == SDLK_RSHIFT ||
                             e->key.key == SDLK_LCTRL || e->key.key == SDLK_RCTRL ||
@@ -2829,6 +2884,10 @@ static bool handle_event(const SDL_Event *e)
         if (app.focus == PANE_EDITOR && app.nvim_ok) editor_text(e->text.text);
         break;
     case SDL_EVENT_MOUSE_WHEEL: {
+        if (app.show_help) {
+            help_scroll_by(-e->wheel.y * 3.0f * 26.0f * display_scale());
+            break;
+        }
         float x = e->wheel.mouse_x, y = e->wheel.mouse_y;
         to_pixels(&x, &y);
         if (app.tab_count > 1 && in_rect(&app.tabbar_rect, x, y)) {

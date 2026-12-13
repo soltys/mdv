@@ -121,6 +121,8 @@ typedef struct App {
     char hover_url[1024];
 
     bool show_help;      /* F1 overlay */
+    float help_scroll;   /* its body's scroll offset in px (small windows) */
+    float help_max;      /* largest help_scroll, set when it is drawn */
     char title[1024];    /* full path of the document, shown in the title bar */
 
     /* Preview search: "/" or "?" then text, Enter / Esc; n / N repeat. */
