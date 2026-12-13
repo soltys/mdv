@@ -99,17 +99,10 @@ target_include_directories(mdv_tree_sitter
     PRIVATE "${tree_sitter_SOURCE_DIR}/src")
 
 set(_tsmd "${tree_sitter_markdown_SOURCE_DIR}")
-add_library(mdv_ts_markdown STATIC
-    "${_tsmd}/tree-sitter-markdown/src/parser.c"
-    "${_tsmd}/tree-sitter-markdown/src/scanner.c")
-target_include_directories(mdv_ts_markdown PRIVATE "${_tsmd}/tree-sitter-markdown/src")
+# mdv_ts_markdown and mdv_ts_markdown_inline are built in cmake/Grammars.cmake
+# (parse tables packed like the highlighting grammars').
 
-add_library(mdv_ts_markdown_inline STATIC
-    "${_tsmd}/tree-sitter-markdown-inline/src/parser.c"
-    "${_tsmd}/tree-sitter-markdown-inline/src/scanner.c")
-target_include_directories(mdv_ts_markdown_inline PRIVATE "${_tsmd}/tree-sitter-markdown-inline/src")
-
-foreach(_t mdv_tree_sitter mdv_ts_markdown mdv_ts_markdown_inline)
+foreach(_t mdv_tree_sitter)
     if(MSVC)
         target_compile_options(${_t} PRIVATE /W0 /utf-8)
         target_compile_definitions(${_t} PRIVATE _CRT_SECURE_NO_WARNINGS)

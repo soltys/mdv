@@ -7,12 +7,16 @@
 int mdv_grammar_unpack(MdGrammarPack *pack, size_t size)
 {
     SDL_AtomicInt *state = &pack->state;
-    for (;;) {
+    for (int spins = 0;; ++spins) {
         int s = SDL_GetAtomicInt(state);
         if (s == 2) return 1;
         if (s == 3) return 0;
         if (s == 0 && SDL_CompareAndSwapAtomicInt(state, 0, 1)) break;
-        SDL_Delay(1); /* another thread is unpacking it */
+        /* Another thread is unpacking it, which takes well under a
+         * millisecond: spin a little before sleeping (SDL_Delay can sleep
+         * much longer than asked). */
+        if (spins < 100000) SDL_CPUPauseInstruction();
+        else SDL_Delay(1);
     }
     TIMING_MARK("(work before unpacking)");
     const size_t a = pack->parse_table_size, b = pack->small_parse_table_size;

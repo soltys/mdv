@@ -12,6 +12,25 @@
 const TSLanguage *tree_sitter_markdown(void);
 const TSLanguage *tree_sitter_markdown_inline(void);
 
+/* The Markdown grammars' parse tables are stored zstd-compressed and
+ * unpacked on first use (src/grammar_pack.c). The first document load
+ * unpacks the inline grammar on a thread of its own while the block grammar is
+ * unpacked and parses on the loader thread. */
+static int SDLCALL unpack_inline_grammar(void *unused)
+{
+    (void)unused;
+    tree_sitter_markdown_inline();
+    return 0;
+}
+
+static void prefetch_inline_grammar(void)
+{
+    static SDL_AtomicInt started;
+    if (SDL_GetAtomicInt(&started) || !SDL_CompareAndSwapAtomicInt(&started, 0, 1)) return;
+    SDL_Thread *t = SDL_CreateThread(unpack_inline_grammar, "mdv-grammar", NULL);
+    if (t) SDL_DetachThread(t); /* else the inline pass unpacks it itself */
+}
+
 /* Inline content is collected during the block walk and parsed afterwards,
  * once all link reference definitions are known. */
 typedef struct Pending {
@@ -2121,6 +2140,7 @@ static Document *parse(Document *doc)
         SDL_memset(doc->source, ' ', 3);
     }
 
+    prefetch_inline_grammar();
     TSParser *parser = ts_parser_new();
     ts_parser_set_language(parser, tree_sitter_markdown());
     TIMING_MARK("(parser setup)");

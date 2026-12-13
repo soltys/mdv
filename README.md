@@ -389,11 +389,14 @@ see its README.
    start of a new build is the slowest thing of all. Each font is unpacked
    once, on a worker thread where possible: the body and fallback fonts on
    the font thread, the other faces right after it.
-5. The syntax highlighting grammars' parse tables (megabytes, mostly zeros)
-   are stored zstd-compressed too (a few percent of that) and unpacked on the loader thread
-   the first time a code block in that language is highlighted. A build-time
-   helper (`tools/ts_pack.c`) packs them; `-DMDV_PACK_GRAMMARS=OFF` links the
-   grammars as they are.
+5. The tree-sitter grammars' parse tables (megabytes, mostly zeros) are
+   stored zstd-compressed too (a few percent of that). The highlighting
+   grammars are unpacked on the loader thread the first time a code block in
+   that language is highlighted. The two Markdown grammars every document
+   needs are unpacked on the first load: the block grammar on the loader
+   thread, the inline grammar on its own thread while the block parse runs.
+   A build-time helper (`tools/ts_pack.c`) packs them;
+   `-DMDV_PACK_GRAMMARS=OFF` links the grammars as they are.
 6. Noto Color Emoji (25 MB) is unpacked only for documents that contain
    emoji (the loader starts it as soon as it has read the file) and opened
    only for the text sizes that actually show an emoji.

@@ -1,7 +1,8 @@
 #ifndef MDV_GRAMMAR_PACK_H
 #define MDV_GRAMMAR_PACK_H
 
-/* The highlighting grammars' parse tables are stored zstd-compressed (see
+/* The tree-sitter grammars' parse tables (the Markdown ones and the
+ * highlighting ones) are stored zstd-compressed (see
  * tools/ts_pack.c and cmake/Grammars.cmake). Each grammar's
  * tree_sitter_<id>() calls this before returning its language: the first
  * call unpacks the tables into the grammar's (until then empty) arrays,
