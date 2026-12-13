@@ -573,7 +573,8 @@ static Uint32 SDLCALL toast_expired(void *userdata, SDL_TimerID id, Uint32 inter
 
 static void show_toast_ms(const char *msg, Uint32 ms)
 {
-    SDL_strlcpy(app.toast, msg, sizeof app.toast);
+    SDL_utf8strlcpy(app.toast, msg, sizeof app.toast);
+    utf8_scrub(app.toast); /* file names from percent-decoded links */
     app.toast_until = SDL_GetTicks() + ms;
     SDL_AddTimer(ms + 50, toast_expired, NULL);
     app.dirty = true;
@@ -1918,6 +1919,7 @@ static void set_hover_url(const char *url, size_t len)
     if (url) SDL_memcpy(buf, url, len);
     buf[url ? len : 0] = 0;
     percent_decode(buf);
+    utf8_scrub(buf); /* "%C3" alone, or a character cut at the end */
     for (char *p = buf; *p; ++p) {
         if ((unsigned char)*p < 0x20) *p = ' '; /* a line break in the target */
     }

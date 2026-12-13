@@ -113,6 +113,10 @@ typedef struct Document {
 
 /* Reads and parses a file. Thread-safe, intended for a worker thread.
  * Always returns a document; check ->error. */
+/* Replaces, in place, each byte of s that is not valid UTF-8 with '?'
+ * (text from percent-decoded URLs, cut strings) before it is drawn. */
+void utf8_scrub(char *s);
+
 Document *document_load(const char *path);
 
 /* Parses text already in memory; takes ownership of `text` (SDL_malloc). */

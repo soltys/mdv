@@ -92,6 +92,9 @@ typedef struct Tok {
 
 enum { TOK_WORD, TOK_SPACE, TOK_NEWLINE, TOK_IMAGE, TOK_MATH };
 
+/* Longest word token; longer words are cut into pieces (see tokenize). */
+#define MAX_WORD_BYTES 1024
+
 static Tok *toks;
 static int tok_count, tok_cap;
 static int layout_item_index; /* item being laid out, stamped on fragments */
@@ -301,10 +304,13 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
 
     const int first_tok = tok_count;
     uint32_t i = a;
+    bool word_continues = false; /* the last word was cut at MAX_WORD_BYTES */
     while (i < b) {
         Tok t = base;
         t.start = i;
         t.font = font;
+        const bool joined = word_continues;
+        word_continues = false;
         char c = text[i];
         if (c == '\n') {
             t.kind = TOK_NEWLINE;
@@ -355,8 +361,19 @@ static void tokenize(View *v, const char *text, uint32_t a, uint32_t b, const Sp
             j++;
         }
         if (j == i) j = i + 1;
+        /* A very long word (a pasted blob, 100 KB of "[") is cut into
+         * pieces that are measured, and later broken to fit lines, one at
+         * a time: measuring and re-breaking the whole word for every line
+         * took minutes. The pieces join without a gap, like a word broken
+         * to fit a line. */
+        if (j - i > MAX_WORD_BYTES) {
+            j = i + MAX_WORD_BYTES;
+            while (j > i + 1 && ((unsigned char)text[j] & 0xC0) == 0x80) j--;
+            word_continues = true;
+        }
         t.kind = TOK_WORD;
         t.len = j - i;
+        t.joined = joined;
         measure(&t, text);
         t.ascent += rise;
         push_tok(&t);
@@ -504,7 +521,10 @@ static float layout_text(View *v, Para *out, uint32_t text_off, uint32_t len,
             if (t->kind == TOK_SPACE) last_break = end;
             /* A word wider than the whole line: break it (otherwise it would
              * stick out of its column or the page). */
-            if (out && !ts->pre && end == line_start && t->w > width) split_tok(end, text, width);
+            if (out && !ts->pre && end == line_start && t->w > width) {
+                split_tok(end, text, width);
+                t = &toks[end]; /* split_tok may have moved toks (realloc) */
+            }
             if (!ts->pre && x + t->w > width && end > line_start && t->kind != TOK_SPACE) {
                 /* wrap: at the last space if there is one on this line */
                 if (last_break > line_start) end = last_break;

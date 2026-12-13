@@ -42,7 +42,50 @@ typedef struct Builder {
     uint8_t details;      /* <details> opened and not closed yet, for Block.details */
     uint8_t div_depth;    /* open <div> / <p> / <center> tags of HTML blocks */
     uint8_t center_from;  /* depth of the open align="center" one, 0 = none: blocks inside are centred */
+    Uint64 inline_ms;     /* time spent in the inline parser (INLINE_BUDGET_MS) */
 } Builder;
+
+/* tree-sitter-markdown's inline scanner is quadratic in long runs of
+ * delimiters ("****..." 200 KB: minutes). A paragraph whose parse takes
+ * longer than INLINE_STEP_MS is shown as plain text, and once a document
+ * has used INLINE_BUDGET_MS in total, every slow paragraph after it gets
+ * only a short try. */
+#define INLINE_STEP_MS 500
+#define INLINE_BUDGET_MS 3000
+
+typedef struct ParseClock { Uint64 deadline; } ParseClock;
+
+static bool parse_progress(TSParseState *state)
+{
+    const ParseClock *c = state->payload;
+    return SDL_GetTicks() > c->deadline; /* true: stop */
+}
+
+typedef struct StrInput { const char *s; uint32_t n; } StrInput;
+
+static const char *str_read(void *payload, uint32_t byte, TSPoint pos, uint32_t *bytes_read)
+{
+    (void)pos;
+    const StrInput *in = payload;
+    if (byte >= in->n) { *bytes_read = 0; return ""; }
+    *bytes_read = in->n - byte;
+    return in->s + byte;
+}
+
+/* ts_parser_parse_string with a time limit; NULL when it ran out. */
+static TSTree *parse_inline_bounded(Builder *bd, TSParser *parser, const char *s, uint32_t n)
+{
+    const Uint64 start = SDL_GetTicks();
+    const Uint64 step = bd->inline_ms < INLINE_BUDGET_MS ? INLINE_STEP_MS : 50;
+    ParseClock clock = {start + step};
+    StrInput str = {s, n};
+    TSInput input = {&str, str_read, TSInputEncodingUTF8, NULL};
+    TSParseOptions opts = {&clock, parse_progress};
+    TSTree *tree = ts_parser_parse_with_options(parser, NULL, input, opts);
+    if (!tree) ts_parser_reset(parser); /* cancelled: start the next one afresh */
+    bd->inline_ms += SDL_GetTicks() - start;
+    return tree;
+}
 
 #define GROW(arr, count, cap, init)                                       \
     do {                                                                  \
@@ -717,7 +760,13 @@ typedef struct Inl {
     uint8_t colors[16];   /* open <span> / <font> tags: 1 + index into Document.colors, 0 = no colour */
     uint8_t color_depth;
     bool want_break;      /* a block-level HTML tag ended a line: new line before more text */
+    int depth;            /* emit_children nesting (see MAX_INLINE_DEPTH) */
 } Inl;
+
+/* "*****...x...*****" nests emphasis thousands deep; walking that by
+ * recursion ran out of stack (a crash from a 40 KB line). Deeper than
+ * this, a node's text is shown as it is written. */
+#define MAX_INLINE_DEPTH 64
 
 static void out_append(Inl *in, const char *s, size_t n)
 {
@@ -775,6 +824,16 @@ static void push_span(Inl *in, uint32_t start, uint32_t len, uint16_t style, uin
 static void emit_break(Inl *in, uint16_t style, uint32_t url, uint32_t url_len)
 {
     while (in->len > 0 && in->buf[in->len - 1] == ' ') in->len--;
+    /* Spans already pushed may cover the spaces just dropped: cut them
+     * back, or they would reach into the text appended next (and split
+     * its characters in the middle of a UTF-8 sequence). */
+    Document *doc = in->bd->doc;
+    for (uint32_t i = in->span_first; i < doc->span_count; ++i) {
+        Span *sp = &doc->spans[i];
+        if (sp->start >= in->len) sp->len = 0;
+        else if (sp->start + sp->len > in->len) sp->len = (uint32_t)in->len - sp->start;
+    }
+    while (doc->span_count > in->span_first && doc->spans[doc->span_count - 1].len == 0) doc->span_count--;
     uint32_t start = (uint32_t)in->len;
     out_append(in, "\n", 1);
     push_span(in, start, 1, style, url, url_len);
@@ -1176,6 +1235,11 @@ static void html_tag(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint32_t u
 static void emit_children(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len)
 {
     uint32_t pos = ts_node_start_byte(n), end = ts_node_end_byte(n);
+    if (in->depth >= MAX_INLINE_DEPTH) {
+        if (end > pos) emit(in, in->raw + pos, end - pos, style, url, url_len);
+        return;
+    }
+    in->depth++;
     uint32_t count = ts_node_child_count(n);
     for (uint32_t i = 0; i < count; ++i) {
         TSNode c = ts_node_child(n, i);
@@ -1185,6 +1249,7 @@ static void emit_children(Inl *in, TSNode n, uint16_t style, uint32_t url, uint3
         pos = ts_node_end_byte(c);
     }
     if (end > pos) emit(in, in->raw + pos, end - pos, style, url, url_len);
+    in->depth--;
 }
 
 static void node_range(TSNode n, uint32_t *s, uint32_t *e)
@@ -1197,7 +1262,7 @@ static void node_range(TSNode n, uint32_t *s, uint32_t *e)
 static void emit_reparsed(Inl *in, uint32_t s, uint32_t e, uint16_t style, uint32_t url, uint32_t url_len)
 {
     if (e <= s) return;
-    TSTree *tree = in->parser ? ts_parser_parse_string(in->parser, NULL, in->raw + s, e - s) : NULL;
+    TSTree *tree = in->parser ? parse_inline_bounded(in->bd, in->parser, in->raw + s, e - s) : NULL;
     if (!tree) {
         emit(in, in->raw + s, e - s, style, url, url_len);
         return;
@@ -1574,7 +1639,7 @@ static void process_inline(Builder *bd, TSParser *parser, int block, uint32_t ra
     copy[raw_len] = 0;
 
     Inl in = {.bd = bd, .block = block, .raw = copy, .span_first = doc->span_count, .parser = parser};
-    TSTree *tree = ts_parser_parse_string(parser, NULL, copy, raw_len);
+    TSTree *tree = parse_inline_bounded(bd, parser, copy, raw_len);
     if (tree) {
         emit_children(&in, ts_tree_root_node(tree), 0, 0, 0);
         ts_tree_delete(tree);
@@ -1940,9 +2005,80 @@ static void build_toc(Document *doc)
     SDL_free(shift);
 }
 
+/* Length of the valid UTF-8 sequence at p (n bytes left), 0 if invalid:
+ * no overlong forms, no surrogates, nothing above U+10FFFF. */
+static size_t utf8_valid_len(const unsigned char *p, size_t n)
+{
+    const unsigned c = p[0];
+    if (c < 0x80) return 1;
+    if (c >= 0xC2 && c <= 0xDF) return n >= 2 && (p[1] & 0xC0) == 0x80 ? 2 : 0;
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (n < 3 || (p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80) return 0;
+        if (c == 0xE0 && p[1] < 0xA0) return 0; /* overlong */
+        if (c == 0xED && p[1] >= 0xA0) return 0; /* surrogate */
+        return 3;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (n < 4 || (p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80 || (p[3] & 0xC0) != 0x80) return 0;
+        if (c == 0xF0 && p[1] < 0x90) return 0; /* overlong */
+        if (c == 0xF4 && p[1] >= 0x90) return 0; /* above U+10FFFF */
+        return 4;
+    }
+    return 0;
+}
+
+/* Replaces each byte that is not part of valid UTF-8 with U+FFFD, as
+ * browsers do. Text that is not UTF-8 (a stray Windows-1250 byte, a
+ * truncated file) would otherwise reach code that trusts the encoding:
+ * SDL_ttf reads up to 3 bytes past a lead byte at the end of a string. */
+static bool utf8_repair(Document *doc)
+{
+    const unsigned char *src = (const unsigned char *)doc->source;
+    const size_t n = doc->source_len;
+    size_t bad = 0;
+    for (size_t i = 0; i < n;) {
+        size_t k = utf8_valid_len(src + i, n - i);
+        if (k) i += k;
+        else { ++bad; ++i; }
+    }
+    if (!bad) return true;
+    if (n > SIZE_MAX / 2 - 2 * bad) return false;
+    char *out = SDL_malloc(n + 2 * bad + 1);
+    if (!out) return false;
+    size_t w = 0;
+    for (size_t i = 0; i < n;) {
+        size_t k = utf8_valid_len(src + i, n - i);
+        if (k) {
+            SDL_memcpy(out + w, src + i, k);
+            w += k;
+            i += k;
+        } else {
+            SDL_memcpy(out + w, "\xEF\xBF\xBD", 3);
+            w += 3;
+            ++i;
+        }
+    }
+    out[w] = 0;
+    SDL_free(doc->source);
+    doc->source = out;
+    doc->source_len = w;
+    return true;
+}
+
+void utf8_scrub(char *s)
+{
+    size_t n = SDL_strlen(s);
+    for (size_t i = 0; i < n;) {
+        size_t k = utf8_valid_len((const unsigned char *)s + i, n - i);
+        if (k) i += k;
+        else s[i++] = '?';
+    }
+}
+
 static Document *parse(Document *doc)
 {
-    if (doc->source_len > UINT32_MAX / 4) {
+    /* (Checked again after the repair, which may grow the text.) */
+    if (doc->source_len > UINT32_MAX / 4 || !utf8_repair(doc) || doc->source_len > UINT32_MAX / 4) {
         SDL_asprintf(&doc->error, "File is too large");
         return doc;
     }
@@ -1970,7 +2106,7 @@ static Document *parse(Document *doc)
         return doc;
     }
 
-    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0, 0, 0, 0};
+    Builder bd = {doc, NULL, 0, 0, NULL, 0, 0, 0, 0, 0, 0};
     Ctx ctx = {0};
     walk(&bd, ts_tree_root_node(tree), &ctx);
     ts_tree_delete(tree);
