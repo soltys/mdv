@@ -256,7 +256,10 @@ static TSQuery *get_query(Lang *l, uint8_t **classes)
         const char *name = ts_query_capture_name_for_id(q, i, &n);
         cls[i] = class_for(name, n);
     }
-    SDL_SetAtomicPointer(&l->classes, cls);
+    /* Both arrays are the same for every copy of the query; the first one
+     * published stays. Classes go first, so whoever sees `compiled` set
+     * also sees them. */
+    if (!SDL_CompareAndSwapAtomicPointer(&l->classes, NULL, cls)) SDL_free(cls);
     if (!SDL_CompareAndSwapAtomicPointer(&l->compiled, NULL, q)) {
         ts_query_delete(q);
         q = SDL_GetAtomicPointer(&l->compiled);
