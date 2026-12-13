@@ -1218,7 +1218,7 @@ static bool font_open(int f)
     MathFont *m = &mfonts[f];
     if (m->tried) return m->font != NULL;
     m->tried = true;
-    if (!asset_get(f == F_MATH ? ASSET_NOTO_MATH : ASSET_ROBOTO_REGULAR, &m->data, &m->size)) return false;
+    if (!asset_get(f == F_MATH ? ASSET_NOTO_MATH : ASSET_SANS_REGULAR, &m->data, &m->size)) return false;
     hb_blob_t *blob = hb_blob_create((const char *)m->data, (unsigned)m->size, HB_MEMORY_MODE_READONLY, NULL, NULL);
     hb_face_t *face = hb_face_create(blob, 0);
     hb_blob_destroy(blob);

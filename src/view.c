@@ -15,7 +15,10 @@
 #define CODE_PAD      14.0f
 #define CELL_PAD_X    12.0f
 #define CELL_PAD_Y    7.0f
-#define LINE_FACTOR   1.45f
+/* Line height of body text, as a multiple of the font's line skip. Open Sans
+ * and Source Serif 4 have a line skip of ~1.37 em, so 1.25 gives lines
+ * ~1.7 em apart (as 1.45 did with Roboto's 1.17 em). */
+#define LINE_FACTOR   1.25f
 #define CODE_SPAN_PAD 3.0f   /* inline code background beyond the glyphs */
 #define KBD_PAD 5.0f         /* <kbd> key cap beyond the glyphs */
 
@@ -67,7 +70,7 @@ typedef struct TextStyle {
     SDL_Color color;
     bool pre;                 /* keep whitespace, break only at newlines */
     float line_factor;
-    bool sans;                /* stays Roboto in serif mode (code block labels) */
+    bool sans;                /* stays Open Sans in serif mode (code block labels) */
     bool center;              /* centre each line (align="center" HTML blocks) */
 } TextStyle;
 
@@ -655,7 +658,7 @@ static TextStyle body_style(const View *v, const Block *b)
         ts.face = b->level <= 4 ? FONT_BOLD : FONT_MEDIUM;
         ts.px = BODY_PX * v->scale * heading_scale[b->level <= 6 ? b->level : 6];
         ts.color = v->theme.heading;
-        ts.line_factor = 1.25f;
+        ts.line_factor = 1.08f; /* ~1.47 em */
     } else if (b->kind == BLOCK_CODE || b->kind == BLOCK_HTML) {
         ts.face = FONT_MONO;
         ts.px = BODY_PX * 0.875f * v->scale;
@@ -686,7 +689,7 @@ static void layout_table(View *v, ViewItem *it, float width)
     TextStyle ts = body_style(v, b);
     TextStyle hs = ts;
     hs.face = FONT_BOLD;
-    ts.line_factor = hs.line_factor = 1.3f;
+    ts.line_factor = hs.line_factor = 1.12f; /* ~1.53 em */
     const float pad_x = CELL_PAD_X * s, pad_y = CELL_PAD_Y * s;
 
     for (uint32_t i = 0; i < b->cell_count; ++i) {
@@ -1710,7 +1713,7 @@ void view_draw(View *v, SDL_Renderer *r)
         }
         if (b->task != TASK_NONE) {
             float size = 14 * s;
-            float line_h = BODY_PX * s * LINE_FACTOR;
+            float line_h = BODY_PX * s * 1.45f;
             draw_checkbox(r, th, it->x - 22 * s, it->y + dy + (line_h - size) * 0.5f, size,
                           b->task == TASK_CHECKED, s);
         }

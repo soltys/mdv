@@ -15,7 +15,8 @@ typedef enum FontFace {
     FONT_MONO_ITALIC,
     FONT_MONO_BOLD,
     FONT_MONO_BOLD_ITALIC,
-    /* Roboto Serif: the optional serif body font (fonts_body_face). */
+    /* Source Serif 4: the serif body font (fonts_body_face). MEDIUM is its
+     * Semibold, as FONT_MEDIUM is Open Sans SemiBold. */
     FONT_SERIF,
     FONT_SERIF_ITALIC,
     FONT_SERIF_MEDIUM,
@@ -25,16 +26,16 @@ typedef enum FontFace {
 } FontFace;
 
 /* Initialises SDL_ttf and opens the faces needed for the first frame
- * (Roboto Serif instead of Roboto for the body text when serif is set).
+ * (Source Serif 4 instead of Open Sans for the body text when serif is set).
  * Safe to call from a worker thread before SDL_Init(); the main thread must
  * not touch any other fonts_* function until this has returned. */
 bool fonts_init(float warm_px, bool serif);
 
-/* The serif counterpart of a proportional Roboto face (Regular, Italic,
+/* The serif counterpart of a proportional Open Sans face (Regular, Italic,
  * Medium, Bold, Bold Italic) when serif is set; any other face as it is. */
 FontFace fonts_body_face(FontFace face, bool serif);
 
-/* Any thread: starts unpacking the Roboto Serif faces in the background
+/* Any thread: starts unpacking the Source Serif 4 faces in the background
  * (called when the reader switches to serif). */
 void fonts_prefetch_serif(void);
 

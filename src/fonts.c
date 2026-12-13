@@ -18,12 +18,12 @@ typedef struct FontEntry {
 } FontEntry;
 
 static const int face_asset[FONT_FACE_COUNT] = {
-    [FONT_REGULAR]     = ASSET_ROBOTO_REGULAR,
-    [FONT_ITALIC]      = ASSET_ROBOTO_ITALIC,
-    [FONT_MEDIUM]      = ASSET_ROBOTO_MEDIUM,
-    [FONT_BOLD]        = ASSET_ROBOTO_BOLD,
-    [FONT_BOLD_ITALIC] = ASSET_ROBOTO_BOLD_ITALIC,
-    [FONT_LIGHT]       = ASSET_ROBOTO_LIGHT,
+    [FONT_REGULAR]     = ASSET_SANS_REGULAR,
+    [FONT_ITALIC]      = ASSET_SANS_ITALIC,
+    [FONT_MEDIUM]      = ASSET_SANS_MEDIUM,
+    [FONT_BOLD]        = ASSET_SANS_BOLD,
+    [FONT_BOLD_ITALIC] = ASSET_SANS_BOLD_ITALIC,
+    [FONT_LIGHT]       = ASSET_SANS_LIGHT,
     [FONT_MONO]        = ASSET_ROBOTO_MONO,
     [FONT_MONO_ITALIC] = ASSET_ROBOTO_MONO_ITALIC,
     [FONT_MONO_BOLD]   = ASSET_ROBOTO_MONO_BOLD,
@@ -37,14 +37,14 @@ static const int face_asset[FONT_FACE_COUNT] = {
 
 #if MDV_TIMING
 static const char *const face_name[FONT_FACE_COUNT] = {
-    [FONT_REGULAR] = "Roboto Regular", [FONT_ITALIC] = "Roboto Italic",
-    [FONT_MEDIUM] = "Roboto Medium", [FONT_BOLD] = "Roboto Bold",
-    [FONT_BOLD_ITALIC] = "Roboto Bold Italic", [FONT_LIGHT] = "Roboto Light",
+    [FONT_REGULAR] = "Open Sans Regular", [FONT_ITALIC] = "Open Sans Italic",
+    [FONT_MEDIUM] = "Open Sans SemiBold", [FONT_BOLD] = "Open Sans Bold",
+    [FONT_BOLD_ITALIC] = "Open Sans Bold Italic", [FONT_LIGHT] = "Open Sans Light",
     [FONT_MONO] = "Roboto Mono", [FONT_MONO_ITALIC] = "Roboto Mono Italic",
     [FONT_MONO_BOLD] = "Roboto Mono Bold", [FONT_MONO_BOLD_ITALIC] = "Roboto Mono Bold Italic",
-    [FONT_SERIF] = "Roboto Serif Regular", [FONT_SERIF_ITALIC] = "Roboto Serif Italic",
-    [FONT_SERIF_MEDIUM] = "Roboto Serif Medium", [FONT_SERIF_BOLD] = "Roboto Serif Bold",
-    [FONT_SERIF_BOLD_ITALIC] = "Roboto Serif Bold Italic",
+    [FONT_SERIF] = "Source Serif 4 Regular", [FONT_SERIF_ITALIC] = "Source Serif 4 Italic",
+    [FONT_SERIF_MEDIUM] = "Source Serif 4 Semibold", [FONT_SERIF_BOLD] = "Source Serif 4 Bold",
+    [FONT_SERIF_BOLD_ITALIC] = "Source Serif 4 Bold Italic",
 };
 #endif
 
@@ -76,102 +76,15 @@ static bool grow(void **items, int count, int *cap, size_t item_size)
     return true;
 }
 
-/* Hinting for the proportional faces (Roboto, Roboto Serif) and the symbol
+/* Hinting for the proportional faces (Open Sans, Source Serif 4) and the symbol
  * fallbacks. None: glyphs are drawn from the outlines as designed, with the
  * softest anti-aliasing, as macOS and Chrome's grayscale text do. Light snaps heights (baseline, x-height)
  * to pixels: a little sharper, a little harder. Full ("normal") hinting also
- * squeezes every glyph and its advance onto whole pixels; Roboto Serif and
+ * squeezes every glyph and its advance onto whole pixels; Source Serif 4 and
  * the Nerd Font have no hints of their own, so FreeType's auto-hinter does
  * that and the letters come out boxy and unevenly spaced.
  * MDV_FONT_HINTING=none | light | normal overrides it. */
 static TTF_HintingFlags text_hinting = TTF_HINTING_NONE;
-
-/* --------------------------------------------- Roboto Serif backtick -- */
-
-static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
-static uint32_t be32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
-
-/* Where the glyph of `cp` is stored in a format 4 cmap subtable at `sub`:
- * the glyphIdArray slot (and the segment's delta), 0 when the segment maps
- * by delta alone or cp is not mapped. */
-static uint32_t cmap4_slot(const uint8_t *f, size_t size, uint32_t sub, uint16_t cp, uint16_t *delta)
-{
-    if (sub + 14 > size || be16(f + sub) != 4) return 0;
-    const uint32_t segs = be16(f + sub + 6) / 2u;
-    const uint32_t ends = sub + 14, starts = ends + 2 * segs + 2, deltas = starts + 2 * segs, ranges = deltas + 2 * segs;
-    if (ranges + 2 * segs > size) return 0;
-    for (uint32_t k = 0; k < segs; ++k) {
-        if (cp > be16(f + ends + 2 * k)) continue;
-        const uint16_t start = be16(f + starts + 2 * k), ro = be16(f + ranges + 2 * k);
-        if (cp < start || !ro) return 0;
-        const uint32_t slot = ranges + 2 * k + ro + 2u * (uint32_t)(cp - start);
-        if (slot + 2 > size) return 0;
-        *delta = be16(f + deltas + 2 * k);
-        return slot;
-    }
-    return 0;
-}
-
-/* The glyph of `cp` in a format 4 cmap subtable at `sub`, 0 if none. */
-static uint16_t cmap4_glyph(const uint8_t *f, size_t size, uint32_t sub, uint16_t cp)
-{
-    if (sub + 14 > size || be16(f + sub) != 4) return 0;
-    const uint32_t segs = be16(f + sub + 6) / 2u;
-    const uint32_t ends = sub + 14, starts = ends + 2 * segs + 2, deltas = starts + 2 * segs, ranges = deltas + 2 * segs;
-    if (ranges + 2 * segs > size) return 0;
-    for (uint32_t k = 0; k < segs; ++k) {
-        if (cp > be16(f + ends + 2 * k)) continue;
-        const uint16_t start = be16(f + starts + 2 * k), ro = be16(f + ranges + 2 * k);
-        const uint16_t delta = be16(f + deltas + 2 * k);
-        if (cp < start) return 0;
-        if (!ro) return (uint16_t)(cp + delta);
-        const uint32_t slot = ranges + 2 * k + ro + 2u * (uint32_t)(cp - start);
-        if (slot + 2 > size || !be16(f + slot)) return 0;
-        return (uint16_t)(be16(f + slot) + delta);
-    }
-    return 0;
-}
-
-/* Roboto Serif's ` and ´ glyphs are combining marks to its shaping
- * tables (GDEF class 3 and in GPOS mark-to-base), so HarfBuzz gives them no
- * width and puts them on the letter before: "\`code\`" draws as "`codè".
- * In a private copy of the font, U+0060 and U+00B4 use the glyphs of
- * U+02CB and U+02CA instead, which look the same but are ordinary
- * spacing glyphs. Text, copy and search still see the real characters.
- * NULL when the font does not need it. */
-static uint8_t *fix_spacing_accents(const void *data, size_t size)
-{
-    const uint8_t *f = data;
-    if (size < 12) return NULL;
-    uint32_t cmap = 0;
-    const uint16_t tables = be16(f + 4);
-    for (uint16_t i = 0; i < tables && 12 + 16u * (i + 1u) <= size; ++i) {
-        if (SDL_memcmp(f + 12 + 16 * i, "cmap", 4) == 0) cmap = be32(f + 12 + 16 * i + 8);
-    }
-    if (!cmap || cmap + 4 > size) return NULL;
-    static const uint16_t pairs[][2] = {{0x60, 0x2CB}, {0xB4, 0x2CA}};
-    uint8_t *copy = NULL;
-    const uint16_t subs = be16(f + cmap + 2);
-    for (uint16_t i = 0; i < subs && cmap + 4 + 8u * (i + 1u) <= size; ++i) {
-        const uint32_t sub = cmap + be32(f + cmap + 4 + 8 * i + 4);
-        for (size_t k = 0; k < SDL_arraysize(pairs); ++k) {
-            uint16_t d_from = 0;
-            const uint32_t from = cmap4_slot(f, size, sub, pairs[k][0], &d_from);
-            const uint16_t gid = cmap4_glyph(f, size, sub, pairs[k][1]); /* the spacing glyph */
-            if (!from || !gid) continue;
-            const uint16_t stored = (uint16_t)(gid - d_from);       /* as the source slot stores it */
-            if (be16(f + from) == stored) continue;
-            if (!copy) {
-                if (!(copy = SDL_malloc(size))) return NULL;
-                SDL_memcpy(copy, data, size);
-                f = copy;
-            }
-            copy[from] = (uint8_t)(stored >> 8);
-            copy[from + 1] = (uint8_t)stored;
-        }
-    }
-    return copy;
-}
 
 static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
 {
@@ -180,24 +93,6 @@ static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
     if (!asset_get(asset, &data, &size)) {
         SDL_SetError("embedded asset %d missing", asset);
         return NULL;
-    }
-    /* Serif faces: the copy with the fixed backtick, made once per face and
-     * kept (FreeType reads the bytes for as long as the font is open). */
-    static const int serif_assets[] = {ASSET_SERIF_REGULAR, ASSET_SERIF_ITALIC, ASSET_SERIF_MEDIUM,
-                                       ASSET_SERIF_BOLD, ASSET_SERIF_BOLD_ITALIC};
-    static void *fixed[SDL_arraysize(serif_assets)];
-    static bool tried[SDL_arraysize(serif_assets)];
-    static SDL_SpinLock fix_lock;
-    for (size_t i = 0; i < SDL_arraysize(serif_assets); ++i) {
-        if (serif_assets[i] != asset) continue;
-        SDL_LockSpinlock(&fix_lock);
-        if (!tried[i]) {
-            fixed[i] = fix_spacing_accents(data, size);
-            tried[i] = true;
-        }
-        if (fixed[i]) data = fixed[i];
-        SDL_UnlockSpinlock(&fix_lock);
-        break;
     }
     /* The IO stream only wraps the bytes (the mapped executable, or the
      * unpacked copy of a compressed font); FreeType reads tables lazily. */
@@ -216,8 +111,9 @@ static TTF_Font *get_font(FontFace face, float px, bool pin);
 
 static TTF_Font *create_entry(FontFace face, float px, bool pin)
 {
-    /* Roboto Serif has no Greek (Roboto has): Roboto of the same size comes
-     * first in a serif face's fallbacks. Opened before this entry so it is
+    /* Open Sans has some letters Source Serif 4 lacks (about 90 more
+     * code points): Open Sans of the same size comes first in a serif
+     * face's fallbacks. Opened before this entry so it is
      * cached (and owns the size's symbol fallbacks) on its own. */
     const bool serif = face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC;
     TTF_Font *sans = serif ? get_font(FONT_REGULAR, px, pin) : NULL;
@@ -297,18 +193,18 @@ bool fonts_init(float warm_px, bool serif)
     if (!create_entry(serif ? FONT_SERIF : FONT_REGULAR, warm_px, false)) return false;
     /* Unpack the other faces in the background, roughly in the order a
      * page asks for them, so the main thread finds them ready. The emoji
-     * font is not among them: see fonts_prefetch_emoji(). Roboto Serif
+     * font is not among them: see fonts_prefetch_emoji(). Source Serif 4
      * only when it is the body font: otherwise it waits for F7. */
     static const int later[] = {
-        ASSET_ROBOTO_BOLD, ASSET_ROBOTO_MEDIUM, ASSET_ROBOTO_ITALIC,
-        ASSET_ROBOTO_MONO_BOLD, ASSET_ROBOTO_MONO_ITALIC, ASSET_ROBOTO_BOLD_ITALIC,
-        ASSET_ROBOTO_MONO_BOLD_ITALIC, ASSET_ROBOTO_LIGHT,
+        ASSET_SANS_BOLD, ASSET_SANS_MEDIUM, ASSET_SANS_ITALIC,
+        ASSET_ROBOTO_MONO_BOLD, ASSET_ROBOTO_MONO_ITALIC, ASSET_SANS_BOLD_ITALIC,
+        ASSET_ROBOTO_MONO_BOLD_ITALIC, ASSET_SANS_LIGHT,
     };
     static const int later_serif[] = {
         ASSET_SERIF_BOLD, ASSET_SERIF_ITALIC, ASSET_SERIF_MEDIUM,
         ASSET_ROBOTO_MONO_BOLD, ASSET_ROBOTO_MONO_ITALIC, ASSET_SERIF_BOLD_ITALIC,
-        ASSET_ROBOTO_MONO_BOLD_ITALIC, ASSET_ROBOTO_REGULAR, ASSET_ROBOTO_MEDIUM,
-        ASSET_ROBOTO_LIGHT, ASSET_ROBOTO_BOLD, ASSET_ROBOTO_ITALIC, ASSET_ROBOTO_BOLD_ITALIC,
+        ASSET_ROBOTO_MONO_BOLD_ITALIC, ASSET_SANS_REGULAR, ASSET_SANS_MEDIUM,
+        ASSET_SANS_LIGHT, ASSET_SANS_BOLD, ASSET_SANS_ITALIC, ASSET_SANS_BOLD_ITALIC,
     };
     if (serif) asset_prefetch(later_serif, (int)SDL_arraysize(later_serif));
     else asset_prefetch(later, (int)SDL_arraysize(later));
@@ -348,7 +244,7 @@ static TTF_Font *get_font(FontFace face, float px, bool pin)
         if (e->face != face || e->px != px) continue;
         e->used = doc_epoch;
         if (pin) e->pinned = true;
-        /* A serif face falls back to Roboto of its size: keep it too. */
+        /* A serif face falls back to Open Sans of its size: keep it too. */
         if (face >= FONT_SERIF && face <= FONT_SERIF_BOLD_ITALIC) get_font(FONT_REGULAR, px, pin);
         return e->font;
     }

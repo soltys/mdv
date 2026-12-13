@@ -3,12 +3,12 @@
 #ifndef MDV_ASSET_IDS_H
 #define MDV_ASSET_IDS_H
 
-#define ASSET_ROBOTO_REGULAR     101
-#define ASSET_ROBOTO_ITALIC      102
-#define ASSET_ROBOTO_MEDIUM      103
-#define ASSET_ROBOTO_BOLD        104
-#define ASSET_ROBOTO_BOLD_ITALIC 105
-#define ASSET_ROBOTO_LIGHT       106
+#define ASSET_SANS_REGULAR       101
+#define ASSET_SANS_ITALIC        102
+#define ASSET_SANS_MEDIUM        103
+#define ASSET_SANS_BOLD          104
+#define ASSET_SANS_BOLD_ITALIC   105
+#define ASSET_SANS_LIGHT         106
 #define ASSET_ROBOTO_MONO        107
 #define ASSET_ROBOTO_MONO_ITALIC 108
 #define ASSET_NOTO_EMOJI         109
@@ -17,7 +17,7 @@
 #define ASSET_ROBOTO_MONO_BOLD_ITALIC 112
 #define ASSET_NOTO_MATH          113
 #define ASSET_NOTO_SYMBOLS2      114
-/* Roboto Serif 14pt: the optional serif body font (F7 / --serif). */
+/* Source Serif 4: the serif body font (default; F7 / --serif / --sans). */
 #define ASSET_SERIF_REGULAR      115
 #define ASSET_SERIF_ITALIC       116
 #define ASSET_SERIF_MEDIUM       117

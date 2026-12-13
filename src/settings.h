@@ -10,7 +10,7 @@
  * something changed). Unknown keys and bad values are ignored. */
 typedef struct Settings {
     int theme;          /* CLI_THEME_*: follow the system, or light / dark */
-    bool serif;         /* Roboto Serif body text (false: Roboto) */
+    bool serif;         /* Source Serif 4 body text (false: Open Sans) */
     float zoom;         /* preview zoom, 0.5 to 3 */
     bool vertical;      /* split side by side (false: stacked) */
     bool editor_second; /* editor on the right / bottom */

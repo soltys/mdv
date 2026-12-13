@@ -1,12 +1,26 @@
 # Fonts embedded into mdv.exe. Everything is pinned by hash.
 include(FetchContent)
 
-# Roboto (classic v3) static instances, hinted build (best on Windows).
-FetchContent_Declare(roboto
-    URL      https://github.com/googlefonts/roboto-3-classic/releases/download/v3.016/Roboto_v3.016.zip
-    URL_HASH SHA256=1653dbe12f248da8fb0b9920db7b9496cd677ed3981154f6f15285c8bd4e334f
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-    SOURCE_SUBDIR do-not-add)
+# Open Sans (googlefonts/opensans, OFL): the UI font and the sans-serif body
+# font (--sans, F7). Static instances from fonts/ttf, which keep the
+# TrueType hints; pinned to a commit since the repository has no releases.
+# Open Sans has no static Medium: SemiBold (600) stands in for it.
+set(_os https://raw.githubusercontent.com/googlefonts/opensans/6cbc400d4855abee59d85c4ed871d510399bce7b/fonts/ttf)
+set(_os_hash_Regular    c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59)
+set(_os_hash_Italic     93bc1bb6abf4e6b7c75d7131714061d5b57cc478abcabe4cb3519bb38fb917aa)
+set(_os_hash_SemiBold   4a413711684a9dd564ef0f1c10cb62b5d9f7eb6df2cff962f5341a6ecd5f64ae)
+set(_os_hash_Bold       27da758f4dcac9a65abe914c13b463b42982b9909bc65713424099f4810bd1e6)
+set(_os_hash_BoldItalic d672a770037104b6af45e1336b3d3c1729c8aea940f81e010f5a8a7319c29a21)
+set(_os_hash_Light      3472097ec4d9e57228cbfad3c9911e53923664d3df86568d0b05d674399e034e)
+foreach(_s Regular Italic SemiBold Bold BoldItalic Light)
+    string(TOLOWER "open_sans_${_s}" _name)
+    FetchContent_Declare(${_name}
+        URL      ${_os}/OpenSans-${_s}.ttf
+        URL_HASH SHA256=${_os_hash_${_s}}
+        DOWNLOAD_NO_EXTRACT TRUE
+        SOURCE_SUBDIR do-not-add)
+    FetchContent_MakeAvailable(${_name})
+endforeach()
 
 # Roboto Mono Nerd Font (nerd-fonts v3.4.0), "Mono" variant: the icons are
 # patched in at one cell wide, which is what Neovim's grid expects. Used for
@@ -41,7 +55,7 @@ FetchContent_Declare(noto_emoji
     DOWNLOAD_NO_EXTRACT TRUE
     SOURCE_SUBDIR do-not-add)
 
-# Symbol fallbacks for what Roboto lacks: arrows (→ ⇒ ⟶), math, check marks
+# Symbol fallbacks for what the text fonts lack: arrows (→ ⇒ ⟶), math, check marks
 # (✓ ✗), shapes, keyboard symbols (⌘ ⏎). Without them those show as boxes.
 FetchContent_Declare(noto_math
     URL      ${_gf}/notosansmath/NotoSansMath-Regular.ttf
@@ -56,44 +70,43 @@ FetchContent_Declare(noto_symbols2
     DOWNLOAD_NO_EXTRACT TRUE
     SOURCE_SUBDIR do-not-add)
 
-# Roboto Serif (Commercial Type for Google, OFL): Roboto's proportions and
-# shapes with serifs, the optional body font (F7, --serif, the "Aa" button).
-# Static instances at the 14pt optical size, the one drawn for body text on
-# screen; only the five faces a page uses are embedded (~1.4 MB of TTF,
-# a fraction of that after zstd) and they are unpacked only when serif text
-# is first shown.
-FetchContent_Declare(roboto_serif
-    URL      https://github.com/googlefonts/roboto-serif/releases/download/v1.008/RobotoSerifFonts-v1.008.zip
-    URL_HASH SHA256=366f437312f40a0039d6719e6493d64828a982ac2734f9618f4c07c8684b6984
+# Source Serif 4 (Adobe, OFL): the serif body font, the default (F7, --serif,
+# the "Aa" button). Static TTFs of the "Text" optical size, the one made for
+# body text, from the 4.005 desktop release; only the five faces a page uses
+# are embedded. Source Serif 4 has no Medium: Semibold stands in for it.
+FetchContent_Declare(source_serif
+    URL      https://github.com/adobe-fonts/source-serif/releases/download/4.005R/source-serif-4.005_Desktop.zip
+    URL_HASH SHA256=549fdb8f9a682bd06944298621404969f6de77c2e422ff3b8244a1dcd6a0c425
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR do-not-add)
 
-FetchContent_MakeAvailable(roboto roboto_serif noto_emoji noto_math noto_symbols2)
+FetchContent_MakeAvailable(source_serif noto_emoji noto_math noto_symbols2)
 
-set(_r "${roboto_SOURCE_DIR}/hinted/static")
-set(MDV_FONT_ROBOTO_REGULAR     "${_r}/Roboto-Regular.ttf")
-set(MDV_FONT_ROBOTO_ITALIC      "${_r}/Roboto-Italic.ttf")
-set(MDV_FONT_ROBOTO_MEDIUM      "${_r}/Roboto-Medium.ttf")
-set(MDV_FONT_ROBOTO_BOLD        "${_r}/Roboto-Bold.ttf")
-set(MDV_FONT_ROBOTO_BOLD_ITALIC "${_r}/Roboto-BoldItalic.ttf")
-set(MDV_FONT_ROBOTO_LIGHT       "${_r}/Roboto-Light.ttf")
+set(MDV_FONT_SANS_REGULAR     "${open_sans_regular_SOURCE_DIR}/OpenSans-Regular.ttf")
+set(MDV_FONT_SANS_ITALIC      "${open_sans_italic_SOURCE_DIR}/OpenSans-Italic.ttf")
+set(MDV_FONT_SANS_MEDIUM      "${open_sans_semibold_SOURCE_DIR}/OpenSans-SemiBold.ttf")
+set(MDV_FONT_SANS_BOLD        "${open_sans_bold_SOURCE_DIR}/OpenSans-Bold.ttf")
+set(MDV_FONT_SANS_BOLD_ITALIC "${open_sans_bolditalic_SOURCE_DIR}/OpenSans-BoldItalic.ttf")
+set(MDV_FONT_SANS_LIGHT       "${open_sans_light_SOURCE_DIR}/OpenSans-Light.ttf")
 set(MDV_FONT_ROBOTO_MONO        "${roboto_mono_nf_regular_SOURCE_DIR}/RobotoMonoNerdFontMono-Regular.ttf")
 set(MDV_FONT_ROBOTO_MONO_ITALIC "${roboto_mono_nf_italic_SOURCE_DIR}/RobotoMonoNerdFontMono-Italic.ttf")
 set(MDV_FONT_ROBOTO_MONO_BOLD   "${roboto_mono_nf_bold_SOURCE_DIR}/RobotoMonoNerdFontMono-Bold.ttf")
 set(MDV_FONT_ROBOTO_MONO_BOLD_ITALIC "${roboto_mono_nf_bolditalic_SOURCE_DIR}/RobotoMonoNerdFontMono-BoldItalic.ttf")
-set(_rs "${roboto_serif_SOURCE_DIR}/ttf")
-set(MDV_FONT_SERIF_REGULAR     "${_rs}/RobotoSerif14pt-Regular.ttf")
-set(MDV_FONT_SERIF_ITALIC      "${_rs}/RobotoSerif14pt-Italic.ttf")
-set(MDV_FONT_SERIF_MEDIUM      "${_rs}/RobotoSerif14pt-Medium.ttf")
-set(MDV_FONT_SERIF_BOLD        "${_rs}/RobotoSerif14pt-Bold.ttf")
-set(MDV_FONT_SERIF_BOLD_ITALIC "${_rs}/RobotoSerif14pt-BoldItalic.ttf")
+# The zip also holds a __MACOSX folder, so its top folder is not stripped.
+set(_ss "${source_serif_SOURCE_DIR}/source-serif-4.005_Desktop/TTF")
+set(MDV_FONT_SERIF_REGULAR     "${_ss}/SourceSerif4-Regular.ttf")
+set(MDV_FONT_SERIF_ITALIC      "${_ss}/SourceSerif4-It.ttf")
+set(MDV_FONT_SERIF_MEDIUM      "${_ss}/SourceSerif4-Semibold.ttf")
+set(MDV_FONT_SERIF_BOLD        "${_ss}/SourceSerif4-Bold.ttf")
+set(MDV_FONT_SERIF_BOLD_ITALIC "${_ss}/SourceSerif4-BoldIt.ttf")
 set(MDV_FONT_NOTO_EMOJI         "${noto_emoji_SOURCE_DIR}/NotoColorEmoji.ttf")
 set(MDV_FONT_NOTO_MATH          "${noto_math_SOURCE_DIR}/NotoSansMath-Regular.ttf")
 set(MDV_FONT_NOTO_SYMBOLS2      "${noto_symbols2_SOURCE_DIR}/NotoSansSymbols2-Regular.ttf")
 
-foreach(_f REGULAR ITALIC MEDIUM BOLD BOLD_ITALIC LIGHT MONO MONO_ITALIC MONO_BOLD MONO_BOLD_ITALIC)
-    if(NOT EXISTS "${MDV_FONT_ROBOTO_${_f}}")
-        message(FATAL_ERROR "Missing font: ${MDV_FONT_ROBOTO_${_f}}")
+foreach(_f SANS_REGULAR SANS_ITALIC SANS_MEDIUM SANS_BOLD SANS_BOLD_ITALIC SANS_LIGHT
+           ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
+    if(NOT EXISTS "${MDV_FONT_${_f}}")
+        message(FATAL_ERROR "Missing font: ${MDV_FONT_${_f}}")
     endif()
 endforeach()
 foreach(_f EMOJI MATH SYMBOLS2)
@@ -118,8 +131,8 @@ endforeach()
 option(MDV_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller mdv.exe)" ON)
 set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 set(_mdv_raw_sizes "")
-foreach(_f ROBOTO_REGULAR ROBOTO_ITALIC ROBOTO_MEDIUM ROBOTO_BOLD ROBOTO_BOLD_ITALIC
-           ROBOTO_LIGHT ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD
+foreach(_f SANS_REGULAR SANS_ITALIC SANS_MEDIUM SANS_BOLD SANS_BOLD_ITALIC
+           SANS_LIGHT ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD
            ROBOTO_MONO_BOLD_ITALIC NOTO_EMOJI NOTO_MATH NOTO_SYMBOLS2
            SERIF_REGULAR SERIF_ITALIC SERIF_MEDIUM SERIF_BOLD SERIF_BOLD_ITALIC)
     if(NOT MDV_COMPRESS_FONTS)

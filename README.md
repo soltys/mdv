@@ -9,8 +9,9 @@
 * C11, compiled with MSVC only, built with CMake
 * SDL3 + SDL3_ttf (FreeType, HarfBuzz, plutosvg) + SDL3_image for rendering
 * tree-sitter + tree-sitter-markdown for parsing
-* Roboto (Regular, Italic, Medium, Bold, Bold Italic, Light), Roboto Serif
-  (Regular, Italic, Medium, Bold, Bold Italic; optional body font), Roboto Mono
+* Open Sans (Regular, Italic, SemiBold, Bold, Bold Italic, Light; UI and
+  sans-serif text), Source Serif 4 (Regular, Italic, Semibold, Bold, Bold
+  Italic; default body font), Roboto Mono
   Nerd Font (Regular, Italic, Bold, Bold Italic; editor and code), Noto Color
   Emoji and Noto Sans Math / Symbols 2 (arrows, math, check marks) embedded in
   the executable
@@ -103,7 +104,7 @@ Uninstall from Settings > Apps. Silent install: `mdv-<version>-setup.exe /S
 [/D=<folder>]` (keeps the choices of the last install).
 
 The installer has mdv's own look (the dark or light theme Windows apps use,
-Roboto, mdv's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
+Open Sans, mdv's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
 `cmake/nsis/mdv_ui.nsh`. Only mdv's install component goes in, so the fetched
 pixelart tool does not.
 
@@ -137,7 +138,7 @@ mdv.exe file.md          # viewer only
 mdv.exe a.md b.md        # several files, one tab each (docs\*.md works too)
 mdv.exe -e file.md       # editor open from the start (also --edit)
 mdv.exe --dark file.md   # force the dark theme (--light, -d, -l, --theme=system)
-mdv.exe --sans file.md   # text in Roboto (default Roboto Serif; --font=serif|sans)
+mdv.exe --sans file.md   # text in Open Sans (default Source Serif 4; --font=serif|sans)
 mdv.exe --png file.md    # save file.png, no window (-o out.png, --width, --scale)
 mdv.exe --help           # every option and shortcut (also -h, /?)
 mdv.exe --version        # version from CMakeLists.txt project(), build number, commit (also -V)
@@ -175,7 +176,7 @@ unsaved text, and closing mdv asks whether to save it. Start mdv with
 Select text in the preview with the mouse (or Ctrl+A) and press Ctrl+C to copy
 it as rich text (Ctrl+Shift+C for plain text). Code blocks get a copy button in
 their top-right corner when the mouse is over them, and the Aa button in the
-title bar switches the text between Roboto Serif (the default) and Roboto
+title bar switches the text between Source Serif 4 (the default) and Open Sans
 (same as F7); the sun / moon button next to it switches the theme (F8). mdv
 remembers the theme, font, zoom, split orientation and window place between
 runs (`%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install)). When the file changes on disk (another editor, git, a script),
@@ -199,7 +200,7 @@ open it in mdv to try it out.
 | F1 | Show / hide a list of all shortcuts |
 | F2 | Copy the full path of the open file |
 | F5 | Reload the file from disk (through Neovim when it runs; unsaved edits are kept) |
-| F7 | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the Aa button) |
+| F7 | Switch the text between Source Serif 4 (the default) and Open Sans (also `--sans`, or the Aa button) |
 | F8 | Switch between the light and dark theme (also `--light` / `--dark`, or the sun / moon button in the title bar) |
 | F12 | Save the whole rendered document as a PNG image (same width whatever the window size; `mdv --png` does it without a window) |
 | Ctrl+Shift+O | Switch split orientation (side by side / stacked) |

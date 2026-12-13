@@ -1,5 +1,5 @@
 ﻿; mdv installer look: one borderless page area in mdv's own colours (GitHub-like
-; dark / light, the same as mdv's preview and title bar), Roboto from mdv's
+; dark / light, the same as mdv's preview and title bar), Open Sans from mdv's
 ; fonts, mdv's icon, flat rounded buttons and check boxes, a thin accent
 ; progress bar. Follows the Windows app theme (light / dark).
 ;
@@ -196,15 +196,15 @@ Function ${un}mdvInit
   ${IfNot} ${Silent}
     InitPluginsDir
     File "/oname=$PLUGINSDIR\mdv.ico" "${MDV_ICON}"
-    File "/oname=$PLUGINSDIR\Roboto-Regular.ttf" "${MDV_FONT_REGULAR}"
-    File "/oname=$PLUGINSDIR\Roboto-Medium.ttf" "${MDV_FONT_MEDIUM}"
+    File "/oname=$PLUGINSDIR\OpenSans-Regular.ttf" "${MDV_FONT_REGULAR}"
+    File "/oname=$PLUGINSDIR\OpenSans-SemiBold.ttf" "${MDV_FONT_MEDIUM}"
     ; Private to this process: nothing is installed system-wide.
-    System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\Roboto-Regular.ttf", i 0x10, p 0) i .r0'
-    System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\Roboto-Medium.ttf", i 0x10, p 0) i .r1'
+    System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\OpenSans-Regular.ttf", i 0x10, p 0) i .r0'
+    System::Call 'gdi32::AddFontResourceExW(w "$PLUGINSDIR\OpenSans-SemiBold.ttf", i 0x10, p 0) i .r1'
     ${If} $0 > 0
     ${AndIf} $1 > 0
-      StrCpy $mdvFace "Roboto"
-      StrCpy $mdvFaceMed "Roboto Medium"
+      StrCpy $mdvFace "Open Sans"
+      StrCpy $mdvFaceMed "Open Sans SemiBold"
       StrCpy $mdvWeightMed 400
       StrCpy $mdvFontsAdded 1
     ${EndIf}
@@ -306,8 +306,8 @@ Function ${un}mdvCleanup
     System::Call 'gdi32::DeleteObject(p $mdvFontHead)'
     System::Call 'gdi32::DeleteObject(p $mdvFontTitle)'
     System::Call 'gdi32::DeleteObject(p $mdvFontBtn)'
-    System::Call 'gdi32::RemoveFontResourceExW(w "$PLUGINSDIR\Roboto-Regular.ttf", i 0x10, p 0)'
-    System::Call 'gdi32::RemoveFontResourceExW(w "$PLUGINSDIR\Roboto-Medium.ttf", i 0x10, p 0)'
+    System::Call 'gdi32::RemoveFontResourceExW(w "$PLUGINSDIR\OpenSans-Regular.ttf", i 0x10, p 0)'
+    System::Call 'gdi32::RemoveFontResourceExW(w "$PLUGINSDIR\OpenSans-SemiBold.ttf", i 0x10, p 0)'
   ${EndIf}
   ${If} $mdvHIcon != 0
   ${AndIf} $mdvHIcon != ""

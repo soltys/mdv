@@ -67,10 +67,9 @@ static const char HELP[] =
 "                        from last time (theme, font, zoom, split orientation,\n"
 "                        window place), kept in\n"
 "                        %LOCALAPPDATA%\\soltys\\mdv\\settings.ini.\n"
-"    --serif             Show the text in Roboto Serif (Roboto's shapes with\n"
-"                        serifs; the default). F7 or the Aa button switches\n"
-"                        while mdv runs.\n"
-"    --sans              Show the text in Roboto instead.\n"
+"    --serif             Show the text in Source Serif 4 (the default). F7 or\n"
+"                        the Aa button switches while mdv runs.\n"
+"    --sans              Show the text in Open Sans instead.\n"
 "    --font=FONT         sans or serif, the same as --sans / --serif. The last\n"
 "                        font option wins.\n"
 "    --png               Render each FILE to a PNG image and exit, without\n"
@@ -142,9 +141,9 @@ static const char HELP[] =
 "    Alt+Left / Right    Back / forward after following a link or opening a\n"
 "                        file (the mouse's side buttons too); mdv returns to\n"
 "                        where you were scrolled\n"
-"    F7                  Switch the text between Roboto and Roboto Serif. The\n"
-"                        Aa button in the title bar, left of minimize, does\n"
-"                        the same\n"
+"    F7                  Switch the text between Open Sans and Source Serif 4.\n"
+"                        The Aa button in the title bar, left of minimize,\n"
+"                        does the same\n"
 "    F8                  Switch between the light and dark theme; the sun /\n"
 "                        moon button in the title bar does the same. mdv\n"
 "                        keeps the choice, also after a restart; switching\n"
@@ -282,7 +281,7 @@ static const char HELP[] =
 "    a highlighted YAML code block; its http(s) URLs are clickable links.\n"
 "    TOML front matter (+++) is hidden.\n"
 "\n"
-"    Fonts (Roboto, Roboto Serif, Roboto Mono Nerd Font, Noto Color Emoji,\n"
+"    Fonts (Open Sans, Source Serif 4, Roboto Mono Nerd Font, Noto Color Emoji,\n"
 "    Noto Sans Math and Symbols 2 for arrows and symbols) are built into mdv.exe;\n"
 "    nothing has to be installed besides Neovim for the editor.\n"
 "\n"
@@ -603,7 +602,7 @@ static int bad_value(const char *option, const char *value, const char *want)
 int cli_parse(int argc, char **argv, CliOptions *out)
 {
     SDL_zerop(out);
-    out->serif = true; /* Roboto Serif body text unless --sans */
+    out->serif = true; /* Source Serif 4 body text unless --sans */
     bool only_files = false;
     int files_cap = 0;
     for (int i = 1; i < argc; ++i) {

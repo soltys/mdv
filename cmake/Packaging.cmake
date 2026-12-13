@@ -53,8 +53,8 @@ set(CPACK_MDV_VERSION_FULL "${_mdv_full}")
 set(CPACK_MDV_VERSION_QUAD "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_VERSION_PATCH}.0")
 set(CPACK_MDV_ICON "${MDV_APP_ICON_FILE}")
 # The plain .ttf files (MDV_FONT_* point at the zstd-packed copies for mdv.exe).
-set(CPACK_MDV_FONT_REGULAR "${roboto_SOURCE_DIR}/hinted/static/Roboto-Regular.ttf")
-set(CPACK_MDV_FONT_MEDIUM "${roboto_SOURCE_DIR}/hinted/static/Roboto-Medium.ttf")
+set(CPACK_MDV_FONT_REGULAR "${open_sans_regular_SOURCE_DIR}/OpenSans-Regular.ttf")
+set(CPACK_MDV_FONT_MEDIUM "${open_sans_semibold_SOURCE_DIR}/OpenSans-SemiBold.ttf")
 set(CPACK_MDV_UI_NSH "${CMAKE_CURRENT_LIST_DIR}/nsis/mdv_ui.nsh")
 set(CPACK_MDV_SKILL_FILE "${PROJECT_SOURCE_DIR}/skills/mdv/SKILL.md")
 

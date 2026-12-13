@@ -3,7 +3,7 @@
  *
  * Startup is arranged so that the slow parts overlap:
  *   main thread     SDL_Init -> window + renderer -> first (empty) frame -> show
- *   font thread     TTF_Init, FreeType/HarfBuzz, open Roboto + Noto Color Emoji
+ *   font thread     TTF_Init, FreeType/HarfBuzz, open Open Sans / Source Serif 4
  *   loader thread   read file, tree-sitter parse, build block list
  *   preload thread  after the first page is up: the other files on the
  *                   command line, one after the other, for their tabs
@@ -41,7 +41,7 @@ static App app;
 
 /* ----------------------------------------------------------- workers -- */
 
-static bool start_serif; /* Roboto Serif from the first frame (not --sans) */
+static bool start_serif; /* Source Serif 4 from the first frame (not --sans) */
 
 static int SDLCALL font_thread_main(void *unused)
 {
@@ -2096,7 +2096,7 @@ static void toggle_serif(void)
     if (!app.fonts_ok) return;
     app.font_changed = true;
     view_set_serif(&app.view, !app.view.serif);
-    show_toast(app.view.serif ? "Serif font (Roboto Serif)" : "Sans-serif font (Roboto)");
+    show_toast(app.view.serif ? "Serif font (Source Serif 4)" : "Sans-serif font (Open Sans)");
     app.dirty = true;
 }
 

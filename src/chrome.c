@@ -404,7 +404,7 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     caption_bw = bw;
     caption_h = height - line_h;
     const bool maximized = win && (SDL_GetWindowFlags(win) & SDL_WINDOW_MAXIMIZED);
-    /* Through Roboto: its Nerd Font fallback is unhinted, and hinting
+    /* Through Open Sans: its Nerd Font fallback is unhinted, and hinting
      * flattens these thin-line icons. */
     TTF_Font *glyphs = fonts_get(FONT_REGULAR, 16.0f * scale);
     static const char *const GLYPH[] = {NULL, GLYPH_MINIMIZE, GLYPH_MAXIMIZE, GLYPH_CLOSE};
@@ -481,7 +481,7 @@ void chrome_draw(SDL_Renderer *r, TTF_TextEngine *engine, const Theme *th, const
     }
 
     /* The path in the mono face (Paweł's choice): separators and similar
-     * names line up and read like a path. A point smaller than Roboto's 13
+     * names line up and read like a path. A point smaller than Open Sans' 13
      * to match its x-height. */
     TTF_Font *title_font = fonts_get(FONT_MONO, 12.0f * scale);
     const bool has_file = title && title[0];

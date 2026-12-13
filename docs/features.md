@@ -28,7 +28,7 @@ Notepad-style editor in the same place (and says which version it found).
 | `F1` | Show / hide a list of all shortcuts |
 | `F2` | Copy the full path of the open file |
 | `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). mdv also reloads by itself when the file changes on disk |
-| `F7` | Switch the text between Roboto Serif (the default) and Roboto (also `--sans`, or the **Aa** button in the title bar, left of minimize) |
+| `F7` | Switch the text between Source Serif 4 (the default) and Open Sans (also `--sans`, or the **Aa** button in the title bar, left of minimize) |
 | `F8` | Switch between the light and dark theme (also `--light` / `--dark`, or the sun / moon button in the title bar). mdv keeps the choice; switching back to the theme Windows uses makes mdv follow Windows again |
 | `F12` | Save the whole rendered document as a PNG image (also without a window: `mdv --png FILE`, see [Saving as PNG](#saving-as-png)) |
 | `Ctrl+Shift+O` | Switch the split between side by side and stacked |
@@ -220,7 +220,7 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 
 - Inline link: [Neovim](https://neovim.io)
 - Link with a title: [SDL](https://libsdl.org "Simple DirectMedia Layer")
-- Reference link: [tree-sitter][ts] and a collapsed one: [Roboto][]
+- Reference link: [tree-sitter][ts] and a collapsed one: [Open Sans][]
 - Autolink: <https://github.com/soltys/mdv>
 - E-mail: <someone@example.com>
 - Bare URLs, like on GitHub: https://libsdl.org, www.neovim.io and someone@example.com
@@ -229,7 +229,7 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
 - Relative link to another Markdown file: [README](../README.md)
 
 [ts]: https://tree-sitter.github.io/tree-sitter/
-[roboto]: https://fonts.google.com/specimen/Roboto
+[open sans]: https://fonts.google.com/specimen/Open+Sans
 
 - In-page anchor: [jump to the tables](#tables), or [back to the top](#mdv-feature-tour-)
 - Anchor in another file: [README's usage section](../README.md#-usage)

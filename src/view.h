@@ -103,7 +103,7 @@ typedef struct View {
     int copied_item;          /* shows a check mark until cleared, -1 = none */
     TTF_Text *icon_copy, *icon_check, *icon_diagram, *icon_code, *icon_graph;
 
-    /* Body text in Roboto Serif instead of Roboto (F7, --serif, the "Aa"
+    /* Body text in Source Serif 4 instead of Open Sans (F7, --serif, the "Aa"
      * button). Change it with view_set_serif(). */
     bool serif;
     bool mouse_inside;        /* the mouse is over the preview */
@@ -182,7 +182,7 @@ char *view_code_text(View *v, int item);
 /* Shows a check mark on the item's button (-1 removes it). */
 void view_set_copied(View *v, int item);
 
-/* Switches the body text between Roboto and Roboto Serif, keeping the
+/* Switches the body text between Open Sans and Source Serif 4, keeping the
  * scroll position. Returns true when it changed. */
 bool view_set_serif(View *v, bool serif);
 
