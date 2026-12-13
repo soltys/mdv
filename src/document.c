@@ -72,9 +72,35 @@ static const char *str_read(void *payload, uint32_t byte, TSPoint pos, uint32_t 
     return in->s + byte;
 }
 
+/* Unclosed image brackets nested in each other ("![a![b![c..."): the
+ * inline grammar's ambiguity doubles with each one, inside a part of
+ * tree-sitter that never asks the progress callback (47 bytes of
+ * "***![![![..." ran for hours). Real text never nests images this deep. */
+#define MAX_OPEN_IMAGES 8
+
+static bool too_many_open_images(const char *s, uint32_t n)
+{
+    uint64_t open = 0; /* bit per open '[': 1 = an image's "![" */
+    int depth = 0, images = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        if (s[i] == '\\') { ++i; continue; }
+        if (s[i] == '[') {
+            const bool img = i > 0 && s[i - 1] == '!';
+            if (depth < 64) open = (open & ~((uint64_t)1 << depth)) | ((uint64_t)img << depth);
+            ++depth;
+            if (img && ++images > MAX_OPEN_IMAGES) return true;
+        } else if (s[i] == ']' && depth > 0) {
+            --depth;
+            if (depth < 64 && (open >> depth & 1)) --images;
+        }
+    }
+    return false;
+}
+
 /* ts_parser_parse_string with a time limit; NULL when it ran out. */
 static TSTree *parse_inline_bounded(Builder *bd, TSParser *parser, const char *s, uint32_t n)
 {
+    if (too_many_open_images(s, n)) return NULL; /* shown as plain text */
     const Uint64 start = SDL_GetTicks();
     const Uint64 step = bd->inline_ms < INLINE_BUDGET_MS ? INLINE_STEP_MS : 50;
     ParseClock clock = {start + step};
