@@ -139,18 +139,20 @@ set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 #   point outside the Private Use Areas stays. Only Regular keeps the icons,
 #   and src/fonts.c makes it the first fallback of the other three faces,
 #   so icons in bold or italic code still show.
-# - MDV_STRIP_EMOJI_COLRV1: Noto Color Emoji holds every emoji twice, as SVG
-#   (what FreeType draws, through plutosvg) and as COLRv1 outlines (which
-#   FreeType cannot draw). The COLRv1 copy goes: 6.6 -> 4.1 MB packed, every
-#   emoji kept, rendering unchanged.
+# - Noto Color Emoji holds every emoji twice, as SVG and as COLRv1. With
+#   MDV_EMOJI_COLRV1 (default) the SVG copy goes (6.6 -> ~2.4 MB packed) and
+#   src/colr.c paints the COLRv1 glyphs with HarfBuzz's raster library;
+#   without it, MDV_STRIP_EMOJI_COLRV1 drops the COLRv1 copy instead and
+#   plutosvg draws the SVG one (4.1 MB packed).
 option(MDV_TRIM_MONO_ICONS "Drop the Nerd Font icons from the non-Regular mono faces" ON)
-option(MDV_STRIP_EMOJI_COLRV1 "Drop the unused COLRv1 copy of the emoji from Noto Color Emoji" ON)
+option(MDV_EMOJI_COLRV1 "Keep only Noto Color Emoji's COLRv1 copy, painted by src/colr.c" ON)
+option(MDV_STRIP_EMOJI_COLRV1 "Without MDV_EMOJI_COLRV1: drop the unused COLRv1 copy instead" ON)
 set(MDV_TRIMMED_FONTS "")
 set(_trims "")
 if(MDV_TRIM_MONO_ICONS)
     list(APPEND _trims ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
 endif()
-if(MDV_STRIP_EMOJI_COLRV1)
+if(MDV_EMOJI_COLRV1 OR MDV_STRIP_EMOJI_COLRV1)
     list(APPEND _trims NOTO_EMOJI)
 endif()
 if(_trims)
@@ -171,8 +173,11 @@ if(_trims)
         if(MDV_COMPRESS_FONTS)
             string(APPEND _dst ".zst")
         endif()
-        if(_f STREQUAL "NOTO_EMOJI")
-            set(_mode --emoji)
+        if(_f STREQUAL "NOTO_EMOJI" AND MDV_EMOJI_COLRV1)
+            set(_mode --keep-only-colrv1)
+            set(_what "Keeping only the COLRv1 emoji in ${_name}")
+        elseif(_f STREQUAL "NOTO_EMOJI")
+            set(_mode --remove-colrv1)
             set(_what "Removing the unused COLRv1 emoji from ${_name}")
         else()
             set(_mode "")

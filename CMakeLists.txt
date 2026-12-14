@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.0)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(mdv VERSION 0.7.1 LANGUAGES C CXX) # CXX only for HarfBuzz; app code is C
+project(mdv VERSION 0.7.2 LANGUAGES C CXX) # CXX only for HarfBuzz; app code is C
 
 if(NOT MSVC)
     message(WARNING "mdv targets the MSVC toolchain. Other compilers are only "
@@ -61,6 +61,8 @@ add_executable(mdv
     src/assets.h
     src/asset_ids.h
     src/fonts.c
+    src/colr.c
+    src/colr.h
     src/fonts.h
     src/text.c
     src/text.h
@@ -182,6 +184,7 @@ target_link_libraries(mdv PRIVATE
     SDL3::SDL3-static
     SDL3_ttf::SDL3_ttf-static
     freetype  # mdv_text rasterises subpixel glyphs itself (SDL_ttf vendors it)
+    harfbuzz-raster # colr.c paints COLRv1 emoji (HarfBuzz 14, cmake/Dependencies.cmake)
     harfbuzz  # texmath.c reads the OpenType MATH table (hb_ot_math, SDL_ttf vendors it)
     SDL3_image::SDL3_image-static
     mdv_tree_sitter

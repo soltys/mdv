@@ -1,4 +1,5 @@
 #include "fonts.h"
+#include "colr.h"
 #include "assets.h"
 #include "timing.h"
 #include "text.h"
@@ -103,6 +104,8 @@ static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
     if (font) {
         TTF_SetFontHinting(font, hinting);
         mdv_text_register_font(font, data, size, px, hinting);
+        /* Its COLRv1 glyphs are painted from the same bytes (colr.c). */
+        if (asset == ASSET_NOTO_EMOJI) mdv_colr_register(data, size);
     }
     return font;
 }

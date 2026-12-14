@@ -40,12 +40,16 @@ set(SDLTTF_PLUTOSVG  ON  CACHE BOOL "" FORCE)
 set(SDLTTF_SAMPLES   OFF CACHE BOOL "" FORCE)
 set(SDLTTF_INSTALL   OFF CACHE BOOL "" FORCE)
 
+# HarfBuzz is not SDL_ttf's submodule (8.5) but 14.2, put where SDL_ttf
+# expects it: 14.x has the raster library (libharfbuzz-raster) that paints
+# the COLRv1 colour emoji (src/colr.c). SDL_ttf is therefore only fetched
+# here and added below, once HarfBuzz is in place.
 FetchContent_Declare(SDL3_ttf
     GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
     GIT_TAG        release-3.2.2
     GIT_SHALLOW    TRUE
-    GIT_SUBMODULES external/freetype external/harfbuzz external/plutosvg external/plutovg
-    SYSTEM)
+    GIT_SUBMODULES external/freetype external/plutosvg external/plutovg
+    SOURCE_SUBDIR  do-not-add)
 
 # ---------------------------------------------------------- SDL3_image ----
 # Only formats with built-in decoders (stb_image, nanosvg, ...), so nothing
@@ -73,7 +77,56 @@ FetchContent_Declare(SDL3_image
     URL_HASH SHA256=e8223b424bc7541cf84ffff5cf7e4f24ec3711c60462cb1bd6dc1d7bd7f25477
     SYSTEM)
 
-FetchContent_MakeAvailable(SDL3 SDL3_ttf SDL3_image)
+FetchContent_MakeAvailable(SDL3 SDL3_ttf)
+
+FetchContent_Declare(harfbuzz
+    URL        https://github.com/harfbuzz/harfbuzz/releases/download/14.2.0/harfbuzz-14.2.0.tar.xz
+    URL_HASH   SHA256=94017020f96d025bb66ae91574e4cf334bcad23e8175a8a40565b3721bc2eaff
+    SOURCE_DIR "${sdl3_ttf_SOURCE_DIR}/external/harfbuzz"
+    SOURCE_SUBDIR do-not-add)
+FetchContent_MakeAvailable(harfbuzz)
+set(HB_BUILD_RASTER ON  CACHE BOOL "" FORCE) # COLRv1 painting (src/colr.c)
+set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
+set(HB_BUILD_GPU    OFF CACHE BOOL "" FORCE)
+set(CMAKE_DISABLE_FIND_PACKAGE_PNG ON) # hb-raster's PNG import/export is not used
+
+# HarfBuzz is configured before SDL_ttf's vendored FreeType exists, so its
+# FindFreetype check fails (or picks up a system FreeType). Do what SDL_ttf's
+# own vendored copy does: link the Freetype::Freetype alias created later.
+set(_hb_cm "${harfbuzz_SOURCE_DIR}/CMakeLists.txt")
+file(READ "${_hb_cm}" _hb)
+if(NOT _hb MATCHES "mdv: vendored FreeType")
+    string(REPLACE [[
+  include (FindFreetype)
+  if (NOT FREETYPE_FOUND)
+    message(FATAL_ERROR "HB_HAVE_FREETYPE was set, but we failed to find it. Maybe add a CMAKE_PREFIX_PATH= to your Freetype2 install prefix")
+  endif ()
+
+  list(APPEND THIRD_PARTY_LIBS ${FREETYPE_LIBRARIES})
+  include_directories(AFTER ${FREETYPE_INCLUDE_DIRS})]] [[
+  # mdv: vendored FreeType (SDL_ttf adds it after HarfBuzz)
+  list(APPEND THIRD_PARTY_LIBS Freetype::Freetype)]] _hb "${_hb}")
+    if(NOT _hb MATCHES "mdv: vendored FreeType")
+        message(FATAL_ERROR "harfbuzz CMakeLists.txt: could not patch FreeType lookup")
+    endif()
+    file(WRITE "${_hb_cm}" "${_hb}")
+endif()
+
+# mdv paints COLRv1 glyphs itself: SDL_ttf installs mdv's FreeType SVG hooks
+# (src/colr.c, which hands real SVG glyphs on to plutosvg's).
+set(_ttf_c "${sdl3_ttf_SOURCE_DIR}/src/SDL_ttf.c")
+file(READ "${_ttf_c}" _ttf)
+if(NOT _ttf MATCHES "mdv_ft_svg_hooks")
+    string(REPLACE "plutosvg_ft_svg_hooks())" "mdv_ft_svg_hooks())" _ttf "${_ttf}")
+    string(REPLACE "#include <plutosvg.h>" "#include <plutosvg.h>\nconst void *mdv_ft_svg_hooks(void); /* mdv: src/colr.c */" _ttf "${_ttf}")
+    if(NOT _ttf MATCHES "svg-hooks\", mdv_ft_svg_hooks")
+        message(FATAL_ERROR "SDL_ttf.c: could not install mdv's SVG hooks")
+    endif()
+    file(WRITE "${_ttf_c}" "${_ttf}")
+endif()
+add_subdirectory("${sdl3_ttf_SOURCE_DIR}" "${sdl3_ttf_BINARY_DIR}" SYSTEM)
+
+FetchContent_MakeAvailable(SDL3_image)
 
 # --------------------------------------------------------- tree-sitter ----
 # SOURCE_SUBDIR points at a directory without a CMakeLists.txt, so these are

@@ -7,7 +7,7 @@
 **A Markdown viewer/editor for Windows built for the fastest possible cold start.**
 
 * C11, compiled with MSVC only, built with CMake
-* SDL3 + SDL3_ttf (FreeType, HarfBuzz, plutosvg) + SDL3_image for rendering
+* SDL3 + SDL3_ttf (FreeType, HarfBuzz 14 with its raster library, plutosvg) + SDL3_image for rendering
 * tree-sitter + tree-sitter-markdown for parsing
 * Open Sans (Regular, Italic, SemiBold, Bold, Bold Italic, Light; UI and
   sans-serif text), Source Serif 4 (Regular, Italic, Semibold, Bold, Bold
@@ -402,8 +402,12 @@ see its README.
    thread, the inline grammar on its own thread while the block parse runs.
    A build-time helper (`tools/ts_pack.c`) packs them;
    `-DMDV_PACK_GRAMMARS=OFF` links the grammars as they are.
-6. Noto Color Emoji (20 MB once the build drops its unused COLRv1 copy of
-   every emoji, `-DMDV_STRIP_EMOJI_COLRV1=OFF` keeps it) is unpacked only for documents that contain
+6. Noto Color Emoji is embedded in its COLRv1 form only (4.8 MB, 2.4 MB
+   packed): the build drops its SVG copy of every emoji and mdv paints the
+   COLRv1 glyphs itself with HarfBuzz's raster library (`src/colr.c`,
+   through FreeType's SVG hooks), which also opens and draws faster than
+   parsing SVG. `-DMDV_EMOJI_COLRV1=OFF` keeps the SVG copy instead
+   (plutosvg). The font is unpacked only for documents that contain
    emoji (the loader starts it as soon as it has read the file) and opened
    only for the text sizes that actually show an emoji.
 7. Only the visible part of the document is laid out before the first frame;
@@ -503,7 +507,7 @@ installing.
 
 ## ![](art/png/ok@3x.png) Status
 
-Version 0.7.1. All four planned steps are in (skeleton and fast start, full
+Version 0.7.2. All four planned steps are in (skeleton and fast start, full
 viewer, embedded Neovim with split view, code highlighting / scroll sync /
 startup polish), and since then tabs, outline, search, zoom and text size,
 saved settings, a custom title bar, GitHub alerts, TeX math, native Mermaid
