@@ -131,16 +131,29 @@ endforeach()
 option(MDV_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller mdv.exe)" ON)
 set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 
-# The Italic, Bold and Bold Italic mono faces lose their ~10,000 Nerd Font
-# icons (about 1.2 MB each, packed): tools/font_trim.c, built here around
-# HarfBuzz's subsetter, keeps every code point outside the Private Use
-# Areas. Only Regular keeps the icons, and src/fonts.c makes it the first
-# fallback of the other three faces, so icons in bold or italic code still
-# show. Done at build time (the tool is built first); the outputs carry
-# their unpacked size in the zstd frame.
+# Fonts trimmed at build time by tools/font_trim.c, built here around
+# HarfBuzz's subsetter (the tool is built first; its outputs carry their
+# unpacked size in the zstd frame):
+# - MDV_TRIM_MONO_ICONS: the Italic, Bold and Bold Italic mono faces lose
+#   their ~10,000 Nerd Font icons (about 1.2 MB each, packed); every code
+#   point outside the Private Use Areas stays. Only Regular keeps the icons,
+#   and src/fonts.c makes it the first fallback of the other three faces,
+#   so icons in bold or italic code still show.
+# - MDV_STRIP_EMOJI_COLRV1: Noto Color Emoji holds every emoji twice, as SVG
+#   (what FreeType draws, through plutosvg) and as COLRv1 outlines (which
+#   FreeType cannot draw). The COLRv1 copy goes: 6.6 -> 4.1 MB packed, every
+#   emoji kept, rendering unchanged.
 option(MDV_TRIM_MONO_ICONS "Drop the Nerd Font icons from the non-Regular mono faces" ON)
+option(MDV_STRIP_EMOJI_COLRV1 "Drop the unused COLRv1 copy of the emoji from Noto Color Emoji" ON)
 set(MDV_TRIMMED_FONTS "")
+set(_trims "")
 if(MDV_TRIM_MONO_ICONS)
+    list(APPEND _trims ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
+endif()
+if(MDV_STRIP_EMOJI_COLRV1)
+    list(APPEND _trims NOTO_EMOJI)
+endif()
+if(_trims)
     set(_hb "${sdl3_ttf_SOURCE_DIR}/external/harfbuzz/src")
     add_executable(mdv_font_trim tools/font_trim.c "${_hb}/harfbuzz-subset.cc")
     target_include_directories(mdv_font_trim PRIVATE "${_hb}")
@@ -151,19 +164,26 @@ if(MDV_TRIM_MONO_ICONS)
         target_compile_options(mdv_font_trim PRIVATE -w)
     endif()
     set(_trim_dir "${CMAKE_CURRENT_BINARY_DIR}/trimmed-fonts")
-    foreach(_f ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
+    foreach(_f ${_trims})
         set(_src "${MDV_FONT_${_f}}")
         get_filename_component(_name "${_src}" NAME)
         set(_dst "${_trim_dir}/${_name}")
         if(MDV_COMPRESS_FONTS)
             string(APPEND _dst ".zst")
         endif()
+        if(_f STREQUAL "NOTO_EMOJI")
+            set(_mode --emoji)
+            set(_what "Removing the unused COLRv1 emoji from ${_name}")
+        else()
+            set(_mode "")
+            set(_what "Removing the Nerd Font icons from ${_name}")
+        endif()
         add_custom_command(
             OUTPUT "${_dst}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${_trim_dir}"
-            COMMAND mdv_font_trim "${_src}" "${_dst}"
+            COMMAND mdv_font_trim ${_mode} "${_src}" "${_dst}"
             DEPENDS mdv_font_trim "${_src}"
-            COMMENT "Removing the Nerd Font icons from ${_name}"
+            COMMENT "${_what}"
             VERBATIM)
         list(APPEND MDV_TRIMMED_FONTS "${_dst}")
         set(MDV_FONT_${_f} "${_dst}")

@@ -402,7 +402,8 @@ see its README.
    thread, the inline grammar on its own thread while the block parse runs.
    A build-time helper (`tools/ts_pack.c`) packs them;
    `-DMDV_PACK_GRAMMARS=OFF` links the grammars as they are.
-6. Noto Color Emoji (25 MB) is unpacked only for documents that contain
+6. Noto Color Emoji (20 MB once the build drops its unused COLRv1 copy of
+   every emoji, `-DMDV_STRIP_EMOJI_COLRV1=OFF` keeps it) is unpacked only for documents that contain
    emoji (the loader starts it as soon as it has read the file) and opened
    only for the text sizes that actually show an emoji.
 7. Only the visible part of the document is laid out before the first frame;
