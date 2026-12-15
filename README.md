@@ -109,6 +109,10 @@ in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
 Uninstall from Settings > Apps. Silent install: `mdv-<version>-setup.exe /S
 [/D=<folder>]` (keeps the choices of the last install).
 
+winget package `soltys.mdv` (once it is in winget-pkgs: `winget install
+soltys.mdv`): manifests, submission and the automatic updates are in
+[docs/winget.md](docs/winget.md).
+
 The installer has mdv's own look (the dark or light theme Windows apps use,
 Open Sans, mdv's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
 `cmake/nsis/mdv_ui.nsh`. Only mdv's install component goes in, so the fetched
@@ -515,3 +519,8 @@ diagrams, headless `--png`, the Notepad-style fallback editor, the installer
 and CI. Known gaps: HTML tables, `<pre>` and `<svg>` are shown as source.
 
 ![](art/png/palette-strip@16x.png)
+
+## License
+
+mdv is released under the [MIT License](LICENSE). The fonts, libraries and
+grammars it embeds keep their own licenses.
