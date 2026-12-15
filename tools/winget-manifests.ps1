@@ -49,7 +49,7 @@ if ($Installer) {
 $Sha256 = $Sha256.ToUpperInvariant()
 
 $id = 'soltys.mdv'
-$schema = '1.12.0'
+$schema = '1.28.0'
 $repo = 'https://github.com/soltys/mdv'
 $author = "Pawe$([char]0x142) So$([char]0x142)tysiak" # ASCII source, any PowerShell code page
 $dir = Join-Path $OutDir 'manifests' 's' 'soltys' 'mdv' $Version

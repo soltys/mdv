@@ -12,7 +12,7 @@ winget matches the installed copy by its Apps & features key
 ## Manifests
 
 `tools/winget-manifests.ps1` (PowerShell 7) writes the three manifests
-(schema 1.12.0) into `build/winget/manifests/s/soltys/mdv/<version>/`, the same
+(schema 1.28.0) into `build/winget/manifests/s/soltys/mdv/<version>/`, the same
 layout as [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs).
 Descriptions, tags and the license live in that script.
 
