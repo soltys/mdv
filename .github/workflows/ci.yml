@@ -142,13 +142,13 @@ jobs:
           name: mdv-${{ needs.windows.outputs.version }}-windows-x64
           path: dist
       - name: Manifests
+        shell: pwsh
         env:
           VERSION: ${{ needs.windows.outputs.version }}
         run: |
-          setup=$(find dist -name "mdv-$VERSION-setup.exe" | head -1)
-          sha=$(sha256sum "$setup" | cut -d' ' -f1)
-          dir=$(sh tools/winget-manifests.sh "$VERSION" "$sha" "$(date -u +%Y-%m-%d)" build/winget)
-          for f in "$dir"/*.yaml; do echo "--- $f"; cat "$f"; done
+          $setup = Get-ChildItem dist -Recurse -Filter "mdv-$env:VERSION-setup.exe" | Select-Object -First 1
+          $dir = tools/winget-manifests.ps1 -Version $env:VERSION -Installer $setup.FullName -OutDir build/winget
+          Get-ChildItem $dir -Filter *.yaml | ForEach-Object { "--- $($_.Name)"; Get-Content -Raw $_.FullName }
       - name: Upload
         uses: actions/upload-artifact@v7
         with:

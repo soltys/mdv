@@ -11,10 +11,18 @@ winget matches the installed copy by its Apps & features key
 
 ## Manifests
 
-`tools/winget-manifests.sh VERSION SETUP_SHA256 [DATE] [OUT]` writes the three
-manifests (schema 1.12.0) into `OUT/manifests/s/soltys/mdv/VERSION/`, the same
+`tools/winget-manifests.ps1` (PowerShell 7) writes the three manifests
+(schema 1.12.0) into `build/winget/manifests/s/soltys/mdv/<version>/`, the same
 layout as [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs).
 Descriptions, tags and the license live in that script.
+
+```
+pwsh tools/winget-manifests.ps1 -Installer build\vs2026\mdv-0.7.3-setup.exe
+pwsh tools/winget-manifests.ps1 -Version 0.7.3 -Sha256 <hash> -ReleaseDate 2026-12-15
+```
+
+The version defaults to the one in CMakeLists.txt, the date to today (UTC),
+the folder to `build/winget` (`-OutDir`).
 
 The CI release job ("release" ticked) also runs the `winget` job, which builds
 the manifests from the uploaded installer and keeps them as the artifact
