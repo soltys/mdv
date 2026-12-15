@@ -17,8 +17,8 @@ layout as [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs).
 Descriptions, tags and the license live in that script.
 
 ```
-pwsh tools/winget-manifests.ps1 -Installer build\vs2026\mdv-0.7.3-setup.exe
-pwsh tools/winget-manifests.ps1 -Version 0.7.3 -Sha256 <hash> -ReleaseDate 2026-12-15
+pwsh tools/winget-manifests.ps1 -Installer build\vs2026\mdv-0.7.4-setup.exe
+pwsh tools/winget-manifests.ps1 -Version 0.7.4 -Sha256 <hash> -ReleaseDate 2026-12-15
 ```
 
 The version defaults to the one in CMakeLists.txt, the date to today (UTC),

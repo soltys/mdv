@@ -35,6 +35,8 @@ Pick one:
   [mdv skill](skills/mdv/SKILL.md), so Copilot shows the Markdown it writes
   in mdv. Uninstall from Settings > Apps.
 * **Portable:** download `mdv.exe` from the same release and put it anywhere.
+  `mdv --path-add` puts its folder on your user `PATH` (`--path-remove` takes
+  it off again).
 * **winget** (once the package is published): `winget install soltys.mdv`.
 
 To use the editor, install [Neovim](https://neovim.io) 0.12 or newer and

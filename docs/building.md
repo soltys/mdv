@@ -85,7 +85,16 @@ offers: mdv on `PATH`, Start menu and desktop shortcuts, mdv in *Open with* for
 `.md` / `.markdown` files, and, when GitHub Copilot is found (`~\.copilot`,
 Copilot CLI on `PATH` or the VS Code extension), the [mdv skill](../skills/mdv/SKILL.md)
 in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
-Uninstall from Settings > Apps. Silent install: `mdv-<version>-setup.exe /S
+Uninstall from Settings > Apps.
+
+The PATH entry is written by mdv.exe itself (`mdv --path-add`, and
+`--path-remove` on uninstall; `src/userpath.c`), because NSIS strings stop at
+1024 characters and longer PATHs used to be skipped. A portable copy can use
+the same options. The installer also cleans up older installs: the pre-rename
+`md` (in `%LOCALAPPDATA%\Programs\md`, via its own uninstaller) and an mdv in
+another folder, such as the old default `%LOCALAPPDATA%\Programs\mdv`.
+
+Silent install: `mdv-<version>-setup.exe /S
 [/D=<folder>]` (keeps the choices of the last install).
 
 winget package `soltys.mdv` (once it is in winget-pkgs: `winget install
@@ -103,7 +112,7 @@ The version is set in one place: `project(mdv VERSION x.y.z)` in
 `CMakeLists.txt`. Everything else follows from it: `mdv --version`, the F1
 help, the exe's file properties, the installer and its file name, the CI
 release. Between releases mdv also reports the git build number (commits on
-`HEAD`) and commit, e.g. `0.2.0+51.gc9c4d40` (`.dirty` with uncommitted
+`HEAD`) and commit, e.g. `0.7.4+3.gfae9e9b` (`.dirty` with uncommitted
 changes); the build number is the fourth part of the Windows file version.
 `cmake/VersionInfo.cmake` writes that into `generated/version_info.h` on
 every build, but only rewrites it after a commit, so nothing else rebuilds.
@@ -118,4 +127,7 @@ both as the run's artifacts. It runs only when started by hand: Actions > CI >
 Run workflow. To release, bump the version in `project()`, push, and run the
 workflow on `main` with *release* ticked: it publishes GitHub release
 `v<version>` with the installer, its SHA-256 and the portable mdv.exe (skipped
-when that tag already exists).
+when that tag already exists). A release run also builds the winget
+manifests from the uploaded installer and, once `soltys.mdv` is in
+winget-pkgs and the `WINGET_TOKEN` secret is set, opens the winget-pkgs
+update pull request; see [winget.md](winget.md).

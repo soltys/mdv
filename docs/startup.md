@@ -9,8 +9,8 @@
    in the background colour, shows the window, and fills it in after.
    Either way there is no flash.
 3. The main thread waits for the fonts only when it is about to draw text.
-4. The fonts are stored zstd-compressed in the executable (38 MB of TTF in
-   about 14 MB; CMake compresses them once at configure time,
+4. The fonts are stored zstd-compressed in the executable (about a third of
+   their TTF size; CMake compresses them once at configure time,
    `-DMDV_COMPRESS_FONTS=OFF` embeds them as they are). A smaller mdv.exe is
    quicker for Windows to map and for antivirus to scan, which on the first
    start of a new build is the slowest thing of all. Each font is unpacked
@@ -18,7 +18,7 @@
    the font thread, the other faces right after it. Only the Regular mono
    face keeps the ~10,000 Nerd Font icons: the build strips them from the
    Italic, Bold and Bold Italic faces (`tools/font_trim.c`, HarfBuzz's
-   subsetter; 1.3 MB -> 60 KB each packed) and the Regular face is their
+   subsetter; about 1.2 MB less each, packed) and the Regular face is their
    fallback. `-DMDV_TRIM_MONO_ICONS=OFF` keeps them.
 5. The tree-sitter grammars' data tables (parse tables, parse actions, lex
    modes, symbol maps; ~23 MB, mostly zeros) are stored zstd-compressed too

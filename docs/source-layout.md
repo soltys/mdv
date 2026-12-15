@@ -24,9 +24,15 @@
 | `src/fonts.c`, `src/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
 | `src/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/emoji.c`, `src/images.c` | Emoji clustering, async image loading (local files and http/https) |
+| `src/colr.c` | COLRv1 emoji painter (HarfBuzz raster library, through FreeType's SVG hooks) |
+| `src/userpath.c` | `--path-add` / `--path-remove`: edits the user PATH (used by the installer) |
 | `src/timing.c` | Startup timing log (`MDV_TIMING_LOG`) |
 | `src/version.c`, `cmake/VersionInfo.cmake` | Version strings: number from `project()`, git build number and commit |
+| `cmake/Dependencies.cmake`, `cmake/Fonts.cmake`, `cmake/Grammars.cmake` | Fetched libraries, fonts (compression, trimming) and tree-sitter grammars |
+| `tools/font_trim.c` | Build-time font trimming (Nerd Font icons out of the non-Regular mono faces, one copy of the emoji) |
+| `nvim/init.lua` | Config of the embedded Neovim (see [editor.md](editor.md)) |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
-| `.github/workflows/ci.yml` | Windows build, installer and releases |
+| `.github/workflows/ci.yml` | Windows build, installer, releases and winget manifests |
+| `tools/winget-manifests.ps1` | winget manifests for a release (see [winget.md](winget.md)) |
 | `art/` | PICO-8 sprite sheets and the PNGs generated from them by [pixelart](https://github.com/soltys/pixelart) |
