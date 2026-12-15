@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.0)
 cmake_policy(SET CMP0091 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(mdv VERSION 0.7.3 LANGUAGES C CXX) # CXX only for HarfBuzz; app code is C
+project(mdv VERSION 0.7.4 LANGUAGES C CXX) # CXX only for HarfBuzz; app code is C
 
 if(NOT MSVC)
     message(WARNING "mdv targets the MSVC toolchain. Other compilers are only "
@@ -102,6 +102,8 @@ add_executable(mdv
     src/editor.h
     src/cli.c
     src/cli.h
+    src/userpath.c
+    src/userpath.h
     src/settings.c
     src/settings.h
     src/export.c

@@ -98,6 +98,9 @@ static const char HELP[] =
 "                        starts fastest depends on the GPU driver: 'software'\n"
 "                        loads no GPU driver at all. If NAME fails, mdv uses the\n"
 "                        default. '--renderer opengl' works too.\n"
+"    --path-add[=DIR]    Add DIR (default: the folder mdv.exe is in) to your\n"
+"                        user PATH and exit; --path-remove[=DIR] takes it\n"
+"                        away. The installer uses these. Windows only.\n"
 "    -h, --help, /?      Show this help and exit (/h and /help work too).\n"
 "    -V, --version       Show the version of mdv, SDL, SDL_ttf and SDL_image,\n"
 "                        and whether the startup timing log is built in, then\n"
@@ -655,6 +658,10 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             else if (is(a, "--width", NULL)) number = i + 1 < argc ? argv[++i] : "", num_out = &out->width;
             else if (SDL_strncmp(a, "--scale=", 8) == 0) number = a + 8, num_out = &out->scale;
             else if (is(a, "--scale", NULL)) number = i + 1 < argc ? argv[++i] : "", num_out = &out->scale;
+            else if (is(a, "--path-add", NULL)) out->path_op = 1, out->path_dir = NULL;
+            else if (SDL_strncmp(a, "--path-add=", 11) == 0) out->path_op = 1, out->path_dir = a + 11;
+            else if (is(a, "--path-remove", NULL)) out->path_op = -1, out->path_dir = NULL;
+            else if (SDL_strncmp(a, "--path-remove=", 14) == 0) out->path_op = -1, out->path_dir = a + 14;
             else if (is(a, "-h", "--help")) { print(HELP, false); return 0; }
             else if (is(a, "-V", "--version")) { print_version(); return 0; }
             else if (is(a, "--", NULL)) only_files = true;

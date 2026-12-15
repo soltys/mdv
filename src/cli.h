@@ -20,6 +20,8 @@ typedef struct CliOptions {
     const char *output; /* -o / --output=PATH: PNG file, or folder for several */
     float width;        /* --width=PX for --png, 0 = the preview's natural width */
     float scale;        /* --scale=N for --png (pixel density), 0 = 1 */
+    int path_op;        /* 1: --path-add[=DIR], -1: --path-remove[=DIR] (installer) */
+    const char *path_dir; /* their DIR, or NULL for mdv.exe's folder */
 } CliOptions;
 
 /* Parses the command line. Returns -1 to go on and start mdv, or an exit

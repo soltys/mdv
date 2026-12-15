@@ -20,6 +20,7 @@
 #include "app.h"
 #include "chrome.h"
 #include "cli.h"
+#include "userpath.h"
 #include "clipboard.h"
 #include "document.h"
 #include "editor.h"
@@ -3317,6 +3318,10 @@ int main(int argc, char **argv)
     CliOptions opts;
     int status = cli_parse(argc, argv, &opts);
     if (status >= 0) return status;
+    if (opts.path_op) { /* mdv --path-add / --path-remove: for the installer */
+        SDL_free(opts.files);
+        return userpath_run(opts.path_op > 0, opts.path_dir);
+    }
     if (opts.png) { /* mdv --png: pictures only, no window */
         status = export_png(&opts);
         SDL_free(opts.files);

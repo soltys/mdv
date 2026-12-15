@@ -64,7 +64,7 @@ Var mdvOpt4
 Var mdvOpt5
 Var mdvCopilot
 Var mdvOldDir
-Var mdvNewDir
+Var mdvMovedFrom ; the folder mdv was moved away from (its PATH entry goes)
 
 !insertmacro MDV_UI ""
 !insertmacro MDV_UI "un."
@@ -78,95 +78,28 @@ UninstPage instfiles "" un.mdvInstShow
 UninstPage custom un.mdvDoneShow
 
 ;--------------------------------
-; PATH (HKCU\Environment), kept safe from NSIS's string limit: a PATH longer
-; than ${NSIS_MAX_STRLEN} characters can't be read whole, so it is left
-; alone (and the user is told) rather than written back cut short.
+; PATH (HKCU\Environment): mdv.exe edits it itself (mdv --path-add /
+; --path-remove, src/userpath.c). NSIS strings stop at 1024 characters, and
+; developers' PATHs are often longer: the installer used to skip them.
 
-!macro MDV_PATH_FUNCS un
-; Out: $R0 = characters in the user PATH (0 when unset), -1 when too long.
-Function ${un}mdvPathLength
-  System::Call 'advapi32::RegGetValueW(p 0x80000001, w "Environment", w "Path", i 0x10000006, p 0, p 0, *i .r1) i .r0'
-  ${If} $0 = 0
-    IntOp $R0 $1 / 2
-    StrLen $2 $INSTDIR
-    IntOp $2 $2 + $R0
-    IntOp $2 $2 + 4
-    ${If} $2 >= ${NSIS_MAX_STRLEN}
-      StrCpy $R0 -1
-    ${EndIf}
-  ${ElseIf} $0 = 2 ; ERROR_FILE_NOT_FOUND
-    StrCpy $R0 0
+Function mdvAddToPath
+  ExecWait '"$INSTDIR\mdv.exe" --path-add' $0
+  ${If} $0 == 0
+    WriteRegDWORD HKCU "${MDV_REGKEY}" "AddedToPath" 1
   ${Else}
-    StrCpy $R0 -1
+    DetailPrint "Could not add $INSTDIR to PATH ($0)."
   ${EndIf}
 FunctionEnd
 
-; Out: $R1 = the user PATH without $INSTDIR (and without empty entries).
-Function ${un}mdvPathWithoutUs
-  ReadRegStr $0 HKCU "Environment" "Path"
-  StrCpy $R1 ""
-  StrCpy $5 ""
-  StrCpy $2 0
-  ${Do}
-    StrCpy $6 $0 1 $2
-    ${If} $6 == ";"
-    ${OrIf} $6 == ""
-      ${If} $5 != ""
-      ${AndIf} $5 != $INSTDIR
-      ${AndIf} $5 != "$INSTDIR\"
-        ${If} $R1 == ""
-          StrCpy $R1 $5
-        ${Else}
-          StrCpy $R1 "$R1;$5"
-        ${EndIf}
-      ${EndIf}
-      StrCpy $5 ""
-      ${IfThen} $6 == "" ${|} ${ExitDo} ${|}
-    ${Else}
-      StrCpy $5 "$5$6"
-    ${EndIf}
-    IntOp $2 $2 + 1
-  ${Loop}
-FunctionEnd
-
+!macro MDV_REMOVE_FROM_PATH un
+; In: $INSTDIR holds the new mdv.exe. Takes $INSTDIR off PATH.
 Function ${un}mdvRemoveFromPath
-  Call ${un}mdvPathLength
-  ${If} $R0 > 0
-    ReadRegStr $3 HKCU "Environment" "Path"
-    Call ${un}mdvPathWithoutUs
-    ${If} $R1 != $3
-      ${If} $R1 == ""
-        DeleteRegValue HKCU "Environment" "Path"
-      ${Else}
-        WriteRegExpandStr HKCU "Environment" "Path" $R1
-      ${EndIf}
-      SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=500
-    ${EndIf}
-  ${ElseIf} $R0 < 0
-    DetailPrint "PATH is too long to edit here; remove $INSTDIR from it in Settings."
-  ${EndIf}
+  ExecWait '"$INSTDIR\mdv.exe" --path-remove' $0
   DeleteRegValue HKCU "${MDV_REGKEY}" "AddedToPath"
 FunctionEnd
 !macroend
-!insertmacro MDV_PATH_FUNCS ""
-!insertmacro MDV_PATH_FUNCS "un."
-
-Function mdvAddToPath
-  Call mdvPathLength
-  ${If} $R0 < 0
-    DetailPrint "PATH is too long to edit here; add $INSTDIR to it in Settings."
-    Return
-  ${EndIf}
-  Call mdvPathWithoutUs
-  ${If} $R1 == ""
-    StrCpy $R1 $INSTDIR
-  ${Else}
-    StrCpy $R1 "$R1;$INSTDIR"
-  ${EndIf}
-  WriteRegExpandStr HKCU "Environment" "Path" $R1
-  WriteRegDWORD HKCU "${MDV_REGKEY}" "AddedToPath" 1
-  SendMessage ${HWND_BROADCAST} ${WM_SETTINGCHANGE} 0 "STR:Environment" /TIMEOUT=500
-FunctionEnd
+!insertmacro MDV_REMOVE_FROM_PATH ""
+!insertmacro MDV_REMOVE_FROM_PATH "un."
 
 ;--------------------------------
 ; "Open with mdv" for .md and .markdown. Never takes over the default app:
@@ -278,6 +211,7 @@ FunctionEnd
 ; away there. Shortcuts and Open with are written again for the new folder.
 
 Function mdvRemovePreviousDir
+  StrCpy $mdvMovedFrom ""
   ${If} $mdvOldDir == ""
   ${OrIf} $mdvOldDir == $INSTDIR
   ${OrIf} $mdvOldDir == "$INSTDIR\"
@@ -286,13 +220,8 @@ Function mdvRemovePreviousDir
   ${IfNot} ${FileExists} "$mdvOldDir\mdv.exe"
     Return
   ${EndIf}
-  StrCpy $mdvNewDir $INSTDIR
-  StrCpy $INSTDIR $mdvOldDir
-  ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
-  ${If} $0 = 1
-    Call mdvRemoveFromPath
-  ${EndIf}
-  StrCpy $INSTDIR $mdvNewDir
+  ; Its PATH entry goes once the new mdv.exe is in place (see SecMdv).
+  StrCpy $mdvMovedFrom $mdvOldDir
   Delete "$mdvOldDir\mdv.exe"
   Delete "$mdvOldDir\mdv.exe.old"
   Delete "$mdvOldDir\${MDV_UNINSTALLER}"
@@ -316,6 +245,9 @@ Section "-mdv" SecMdv
   @CPACK_NSIS_FULL_INSTALL@
   Delete "$INSTDIR\mdv.exe.old"
   ClearErrors
+  ${If} $mdvMovedFrom != ""
+    ExecWait '"$INSTDIR\mdv.exe" "--path-remove=$mdvMovedFrom"'
+  ${EndIf}
 
   WriteUninstaller "$INSTDIR\${MDV_UNINSTALLER}"
   WriteRegStr HKCU "${MDV_REGKEY}" "InstallDir" "$INSTDIR"
