@@ -1,0 +1,121 @@
+# Building mdv from source
+
+Requires **CMake 4.0 or newer** and **Visual Studio 2026** (workload
+"Desktop development with C++"). All dependencies are downloaded by CMake
+`FetchContent` during configure, so the first configure takes a while.
+
+Everything is driven by `CMakePresets.json`. The quickest way is the default
+workflow, which configures with the `Visual Studio 18 2026` generator (x64)
+and builds Release:
+
+```bat
+cmake --workflow --preset default
+build\vs2026\Release\mdv.exe README.md
+```
+
+Or step by step:
+
+```bat
+cmake --preset vs2026
+cmake --build --preset release      :: or: --preset debug
+```
+
+The build presets compile in parallel: MSBuild builds projects side by side
+(`CMAKE_BUILD_PARALLEL_LEVEL` = number of processors) and `/MP` compiles the
+files of each project in parallel (`-DMDV_PARALLEL_COMPILE=OFF` turns `/MP`
+off; Ninja is parallel anyway).
+
+`build\vs2026\mdv.sln` can also be opened in Visual Studio, or open the folder
+directly and pick a preset there.
+
+For Ninja builds, run from a *Developer Command Prompt for VS 2026*:
+
+```bat
+cmake --preset ninja-release
+cmake --build --preset ninja-release
+build\ninja-release\mdv.exe README.md
+```
+
+| Configure preset | Generator | Output |
+| --- | --- | --- |
+| `vs2026` (default) | Visual Studio 18 2026, x64 | `build/vs2026/<Config>/mdv.exe` |
+| `ninja-release` | Ninja, MSVC `cl` | `build/ninja-release/mdv.exe` |
+| `ninja-debug` | Ninja, MSVC `cl` | `build/ninja-debug/mdv.exe` |
+
+The output folder holds mdv.exe only. Everything else the build produces
+(dependency libraries, PDBs, pixelart.exe) goes to `artifacts/` next to it,
+e.g. `build/vs2026/artifacts/Release`.
+
+## Installing a build
+
+mdv.exe is self-contained, so installing copies that one file. The default
+location is a folder meant to be on `PATH`, the first of:
+
+1. the `PATH_APPS` environment variable, if set;
+2. `%USERPROFILE%\Documents\PathApps`, if that folder exists;
+3. `%USERPROFILE%\PathApps`.
+
+Put that folder on `PATH` once and every app installed there runs from
+anywhere. The default is picked when configuring, so re-run
+`cmake --preset vs2026` after changing `PATH_APPS`.
+
+```bat
+cmake --preset vs2026
+cmake --build --preset install
+:: or another location:
+cmake --install build\vs2026 --config Release --prefix C:\Tools\mdv
+```
+
+Changing `CMAKE_INSTALL_PREFIX` when configuring also changes the default.
+
+## Windows installer
+
+`mdv-<version>-setup.exe` is made by CPack with NSIS 3 (`winget install
+NSIS.NSIS`):
+
+```bat
+cmake --workflow --preset installer   :: configure, build Release, package
+:: or, after a Release build:
+cpack --preset nsis
+```
+
+The result lands in `build\vs2026`. It installs for the current user only
+(no administrator rights) into `%LOCALAPPDATA%\soltys\mdv` by default, and
+offers: mdv on `PATH`, Start menu and desktop shortcuts, mdv in *Open with* for
+`.md` / `.markdown` files, and, when GitHub Copilot is found (`~\.copilot`,
+Copilot CLI on `PATH` or the VS Code extension), the [mdv skill](../skills/mdv/SKILL.md)
+in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
+Uninstall from Settings > Apps. Silent install: `mdv-<version>-setup.exe /S
+[/D=<folder>]` (keeps the choices of the last install).
+
+winget package `soltys.mdv` (once it is in winget-pkgs: `winget install
+soltys.mdv`): manifests, submission and the automatic updates are in
+[winget.md](winget.md).
+
+The installer has mdv's own look (the dark or light theme Windows apps use,
+Open Sans, mdv's icon); its script is `cmake/nsis/NSIS.template.in` and the UI
+`cmake/nsis/mdv_ui.nsh`. Only mdv's install component goes in, so the fetched
+pixelart tool does not.
+
+## Version
+
+The version is set in one place: `project(mdv VERSION x.y.z)` in
+`CMakeLists.txt`. Everything else follows from it: `mdv --version`, the F1
+help, the exe's file properties, the installer and its file name, the CI
+release. Between releases mdv also reports the git build number (commits on
+`HEAD`) and commit, e.g. `0.2.0+51.gc9c4d40` (`.dirty` with uncommitted
+changes); the build number is the fourth part of the Windows file version.
+`cmake/VersionInfo.cmake` writes that into `generated/version_info.h` on
+every build, but only rewrites it after a commit, so nothing else rebuilds.
+A commit tagged `v<version>`, or a build with `-DMDV_RELEASE=ON`, reports the
+plain version.
+
+## CI and releases
+
+`.github/workflows/ci.yml` builds mdv.exe and the installer with MSVC on a
+`windows-2025` runner (Visual Studio 2026) with a parallel build, checks `mdv --version`, and keeps
+both as the run's artifacts. It runs only when started by hand: Actions > CI >
+Run workflow. To release, bump the version in `project()`, push, and run the
+workflow on `main` with *release* ticked: it publishes GitHub release
+`v<version>` with the installer, its SHA-256 and the portable mdv.exe (skipped
+when that tag already exists).
