@@ -48,12 +48,25 @@ microsoft/winget-pkgs, copying the folder to `manifests/s/soltys/mdv/<version>/`
 and opening a pull request. The winget bots validate it, install it in a VM
 and scan it; a moderator merges it, which usually takes a few days.
 
-## Later versions (automatic)
+## After each release (automatic up to the pull request)
 
-Once `soltys.mdv` is in winget-pkgs, add a repository secret `WINGET_TOKEN`: a
-classic personal access token with the `public_repo` scope (fine-grained
-tokens can't open the pull request). Every CI release run then lets
-[Komac](https://github.com/russellbanks/Komac) open the update pull request
-(`komac update soltys.mdv --version <v> --urls <installer> --submit`), which
-copies the descriptions from the previous version. Without the secret the step
-is skipped.
+The CI `winget` job, after a release run:
+
+1. builds the manifests (artifact `winget-soltys.mdv-<version>`);
+2. with the secret `WINGET_PKGS_TOKEN`, runs `tools/winget-branch.sh`: a
+   branch `soltys.mdv-<version>` in the fork
+   [soltys/winget-pkgs](https://github.com/soltys/winget-pkgs), made from
+   Microsoft's current master plus one commit with the manifests (GitHub API
+   only, no clone);
+3. opens an issue in soltys/mdv assigned to soltys (so GitHub emails it) with
+   the release, the artifact, the branch, a link that opens the pull request
+   into microsoft/winget-pkgs, its title and a filled-in description.
+
+The pull request itself is opened by hand from that link.
+
+`WINGET_PKGS_TOKEN` (Settings > Secrets and variables > Actions): a
+fine-grained personal access token with access to the repository
+soltys/winget-pkgs only, permissions **Contents: Read and write** and
+**Workflows: Read and write** (the branch starts at Microsoft's master, whose
+workflow files can differ from the fork's). Without the secret steps 1 and 3
+still run.

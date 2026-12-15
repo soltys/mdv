@@ -125,14 +125,17 @@ jobs:
             --generate-notes \
             "$setup" "$setup.sha256" "$(find . -name mdv.exe | head -1)#mdv.exe (portable, no installer)"
 
-  # winget (docs/winget.md). Always: the manifests for this version as a
-  # build artifact. With a WINGET_TOKEN secret (classic PAT, public_repo):
-  # Komac opens the update pull request in microsoft/winget-pkgs. That only
-  # works once soltys.mdv is in winget-pkgs; the first version goes in by hand.
+  # winget (docs/winget.md): the manifests for this version as a build
+  # artifact; with a WINGET_PKGS_TOKEN secret also a branch soltys.mdv-<version>
+  # in the soltys/winget-pkgs fork (the pull request to Microsoft is opened by
+  # hand); then an issue here, assigned to soltys, with all the links.
   winget:
     name: winget manifests v${{ needs.windows.outputs.version }}
     needs: [windows, release]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the issue with the links (GitHub emails it)
     steps:
       - uses: actions/checkout@v6
         with:
@@ -155,16 +158,27 @@ jobs:
           name: winget-soltys.mdv-${{ needs.windows.outputs.version }}
           path: build/winget/manifests
           if-no-files-found: error
-      - name: Submit to winget-pkgs
+      - name: Branch in the winget-pkgs fork, issue with the links
         env:
-          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGET_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.windows.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ -z "$GITHUB_TOKEN" ]; then
-            echo "No WINGET_TOKEN secret: manifests are in the artifact, nothing submitted."
-            exit 0
-          fi
-          cargo install komac --locked --quiet
-          komac update soltys.mdv --version "$VERSION" \
-            --urls "https://github.com/soltys/mdv/releases/download/v$VERSION/mdv-$VERSION-setup.exe" \
-            --submit
+          {
+            echo "mdv $VERSION is released: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+            echo
+            echo "winget manifests: artifact \`winget-soltys.mdv-$VERSION\` of [this run]($RUN_URL)."
+            echo
+            if [ -z "$WINGET_TOKEN" ]; then
+              echo "No \`WINGET_PKGS_TOKEN\` secret, so no branch was made in the winget-pkgs fork (see docs/winget.md)."
+            elif out=$(GH_TOKEN=$WINGET_TOKEN sh tools/winget-branch.sh "$VERSION" "build/winget/manifests/s/soltys/mdv/$VERSION"); then
+              printf '%s\n' "$out"
+            else
+              echo "Making the branch in the winget-pkgs fork failed: see [the run log]($RUN_URL)."
+            fi
+          } > issue.md
+          cat issue.md >> "$GITHUB_STEP_SUMMARY"
+          jq -n --arg t "winget: submit mdv $VERSION" --rawfile b issue.md \
+            '{title: $t, body: $b, assignees: ["soltys"]}' |
+            gh api "repos/$GITHUB_REPOSITORY/issues" --input - --jq .html_url
