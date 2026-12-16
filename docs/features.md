@@ -271,6 +271,9 @@ that corner).
 Emoji use Noto Color Emoji, in the preview and in the editor:
 
 - Single: 😀 🎉 ❤️ ✅ ⭐ 🔥
+- Status and markers: ✅ ❌ ⚠️ ⛔ ❓ ➕ 🔴 👀 🔍
+- Documents and reports: 📄 📋 📊 ⏭️
+- Without variation selector: ⚠ ⏭
 - Skin tones: 👍🏻 👍🏽 👍🏿
 - Sequences: 👨‍👩‍👧 🧑‍💻 🏳️‍🌈
 - Flags: 🇵🇱 🇺🇦 🇪🇺
