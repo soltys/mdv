@@ -94,7 +94,6 @@ unpacked or opened after the first frame, background layout of the rest of
 the document finished, Neovim's first redraw) are appended as they happen.
 A toast in the window also shows the time to the first full render and the
 log file's path, so the result is visible even when mdv is started from
-Explorer. `mdv --version` prints `startup timing log: on` or `off`, to check
-which kind of build you are running (an installed `mdv.exe` on PATH may be
-an older build). Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
+Explorer; no toast and no log file means the build has no timing log (an
+installed `mdv.exe` on PATH may be an older build). Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
 installing.

@@ -10,8 +10,6 @@
 #include "version.h"
 
 #include <SDL3/SDL.h>
-#include <SDL3_image/SDL_image.h>
-#include <SDL3_ttf/SDL_ttf.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -102,9 +100,8 @@ static const char HELP[] =
 "                        user PATH and exit; --path-remove[=DIR] takes it\n"
 "                        away. The installer uses these. Windows only.\n"
 "    -h, --help, /?      Show this help and exit (/h and /help work too).\n"
-"    -V, --version       Show the version of mdv, SDL, SDL_ttf and SDL_image,\n"
-"                        and whether the startup timing log is built in, then\n"
-"                        exit.\n"
+"    -V, --version       Show the version of mdv and the build it came from,\n"
+"                        then exit.\n"
 "    --                  Treat everything after this as a file name, even if it\n"
 "                        starts with '-'.\n"
 "\n"
@@ -318,7 +315,8 @@ static const char HELP[] =
 "    time every startup step. After the first full render the report goes to\n"
 "    %TEMP%\\mdv-timing.log, the debugger's output window and the console mdv\n"
 "    was started from (or stderr when redirected: mdv 2> timing.txt). Other\n"
-"    Release builds contain none of this code; mdv --version says which.\n"
+"    Release builds contain none of this code, so they show no\n"
+"    timing toast and write no log file.\n"
 "\n"
 "EXIT STATUS\n"
 "    0   mdv was closed normally, or --help / --version was shown\n"
@@ -342,38 +340,23 @@ static const char HELP[] =
 "    docs/features.md in the source tree is a tour of everything mdv renders;\n"
 "    open it in mdv. Source: https://github.com/soltys/mdv\n";
 
-#define MDV_STR2(x) #x
-#define MDV_STR(x) MDV_STR2(x)
-#define MDV_VER3(a, b, c) MDV_STR(a) "." MDV_STR(b) "." MDV_STR(c)
-
-static const char VERSION[] =
-"SDL " MDV_VER3(SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION)
-", SDL_ttf " MDV_VER3(SDL_TTF_MAJOR_VERSION, SDL_TTF_MINOR_VERSION, SDL_TTF_MICRO_VERSION)
-", SDL_image " MDV_VER3(SDL_IMAGE_MAJOR_VERSION, SDL_IMAGE_MINOR_VERSION, SDL_IMAGE_MICRO_VERSION)
-", tree-sitter\n"
-#if MDV_TIMING
-"startup timing log: on\n"
-#else
-"startup timing log: off\n"
-#endif
-;
-
 static void print(const char *text, bool error)
 {
     cli_print(text, error, true);
 }
 
-/* mdv 0.2.0+51.gc9c4d40 (build 51, commit c9c4d40), then the libraries. */
+/* mdv 0.2.0+51.gc9c4d40
+ * build 51, commit c9c4d40 */
 static void print_version(void)
 {
     char *text = NULL;
     const char *commit = mdv_git_commit();
     if (*commit)
-        SDL_asprintf(&text, "mdv %s (build %d, commit %s%s)\n%s", mdv_version_full(),
-                     mdv_build_number(), commit, mdv_git_dirty() ? ", modified" : "", VERSION);
+        SDL_asprintf(&text, "mdv %s\nbuild %d, commit %s%s\n", mdv_version_full(),
+                     mdv_build_number(), commit, mdv_git_dirty() ? ", modified" : "");
     else
-        SDL_asprintf(&text, "mdv %s\n%s", mdv_version_full(), VERSION);
-    print(text ? text : VERSION, false);
+        SDL_asprintf(&text, "mdv %s\n", mdv_version_full());
+    print(text ? text : "mdv\n", false);
     SDL_free(text);
 }
 
