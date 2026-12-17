@@ -42,6 +42,15 @@ static const char HELP[] =
 "                        in the file name are expanded by mdv (cmd and\n"
 "                        PowerShell leave them as they are): docs\\*.md opens\n"
 "                        every .md file in docs, in name order.\n"
+"    -                   Read the file names from stdin, one a line. Without\n"
+"                        any FILE mdv does that by itself when stdin is a pipe\n"
+"                        or a file, so a picker can choose what to open:\n"
+"                            fd -e md | fzf | mdv\n"
+"                            fd -e md | fzf -m | mdv     (several, in tabs)\n"
+"                            mdv < list.txt\n"
+"                        Relative names are relative to the current\n"
+"                        directory. When stdin holds no name (fzf cancelled\n"
+"                        with Esc) mdv opens no window and exits with 1.\n"
 "\n"
 "OPTIONS\n"
 "    -e, --edit          Start with the editor (Neovim) open beside the preview\n"
@@ -413,7 +422,54 @@ void cli_harden_process(void)
 #endif
 }
 
-bool cli_detach_from_console(void)
+#ifdef _WIN32
+/* The command line for the detached copy: mdv's own, plus the files read
+ * from stdin (the copy has no stdin). They go in as full paths, which
+ * never start with '-', each quoted the way CommandLineToArgvW reads it
+ * (Windows names have no '"'; backslashes before the closing quote are
+ * doubled). */
+static WCHAR *detached_command_line(const CliOptions *opts)
+{
+    const WCHAR *line = GetCommandLineW();
+    size_t chars = wcslen(line);
+    size_t cap = chars + 1;
+    WCHAR **full = opts->piped_count > 0 ? SDL_calloc((size_t)opts->piped_count, sizeof(WCHAR *)) : NULL;
+    for (int i = 0; full && i < opts->piped_count; ++i) {
+        const char *name = opts->files[opts->piped_first + i];
+        int wn = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
+        WCHAR *wide = wn > 0 ? SDL_malloc(sizeof(WCHAR) * (size_t)wn) : NULL;
+        if (wide) MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, wn);
+        DWORD n = wide ? GetFullPathNameW(wide, 0, NULL, NULL) : 0;
+        full[i] = n ? SDL_malloc(sizeof(WCHAR) * n) : NULL;
+        if (full[i] && GetFullPathNameW(wide, n, full[i], NULL) == 0) full[i][0] = L'\0';
+        SDL_free(wide);
+        if (full[i]) cap += 2 * wcslen(full[i]) + 3; /* space, quotes, doubled backslashes */
+    }
+    WCHAR *cmd = SDL_malloc(cap * sizeof(WCHAR));
+    if (cmd) {
+        SDL_memcpy(cmd, line, chars * sizeof(WCHAR));
+        size_t at = chars;
+        for (int i = 0; full && i < opts->piped_count; ++i) {
+            const WCHAR *p = full[i];
+            if (!p || !*p) continue;
+            size_t n = wcslen(p), tail = 0;
+            while (tail < n && p[n - 1 - tail] == L'\\') ++tail;
+            cmd[at++] = L' ';
+            cmd[at++] = L'"';
+            SDL_memcpy(cmd + at, p, n * sizeof(WCHAR));
+            at += n;
+            for (size_t k = 0; k < tail; ++k) cmd[at++] = L'\\';
+            cmd[at++] = L'"';
+        }
+        cmd[at] = L'\0';
+    }
+    for (int i = 0; full && i < opts->piped_count; ++i) SDL_free(full[i]);
+    SDL_free(full);
+    return cmd;
+}
+#endif
+
+bool cli_detach_from_console(const CliOptions *opts)
 {
 #ifdef _WIN32
     DWORD pids[2];
@@ -436,11 +492,8 @@ bool cli_detach_from_console(void)
     WCHAR exe[4096];
     DWORD len = GetModuleFileNameW(NULL, exe, (DWORD)SDL_arraysize(exe));
     if (len == 0 || len >= SDL_arraysize(exe)) return false;
-    const WCHAR *line = GetCommandLineW();
-    size_t chars = wcslen(line) + 1;
-    WCHAR *cmd = SDL_malloc(chars * sizeof(WCHAR)); /* CreateProcessW may write to it */
+    WCHAR *cmd = detached_command_line(opts); /* CreateProcessW may write to it */
     if (!cmd) return false;
-    SDL_memcpy(cmd, line, chars * sizeof(WCHAR));
     STARTUPINFOW si;
     SDL_zero(si);
     si.cb = sizeof si;
@@ -453,6 +506,7 @@ bool cli_detach_from_console(void)
     CloseHandle(pi.hProcess);
     return true;
 #else
+    (void)opts;
     return false;
 #endif
 }
@@ -594,6 +648,139 @@ static bool expand_wildcards(CliOptions *out, int *cap, const char *arg)
     return m.count > 0;
 }
 
+/* ------------------------------------------------ file names on stdin -- */
+
+/* fd -e md | fzf | mdv: the picked file names come on stdin, one a line.
+ * Only read when stdin is a pipe or a file, so mdv started from Explorer,
+ * a shortcut or a plain prompt never waits for input. */
+
+#define STDIN_MAX (1u << 20) /* a megabyte of names is plenty */
+
+#ifdef _WIN32
+static bool stdin_redirected(bool explicit_dash)
+{
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD type = h && h != INVALID_HANDLE_VALUE ? GetFileType(h) : FILE_TYPE_UNKNOWN;
+    if (type != FILE_TYPE_PIPE && type != FILE_TYPE_DISK) return false;
+    if (explicit_dash) return true;
+    /* Started by another program with a pipe it may never close (an IDE,
+     * a launcher): no console then, and mdv must not hang before its
+     * window. A shell pipeline always has one. */
+    DWORD pids[1];
+    return GetConsoleProcessList(pids, 1) > 0;
+}
+
+static char *read_stdin(size_t *len)
+{
+    HANDLE h = GetStdHandle(STD_INPUT_HANDLE);
+    size_t cap = 4096, n = 0;
+    char *buf = SDL_malloc(cap + 1);
+    if (!buf) return NULL;
+    for (;;) {
+        if (n == cap) {
+            if (cap >= STDIN_MAX) break;
+            char *b = SDL_realloc(buf, cap * 2 + 1);
+            if (!b) break;
+            buf = b;
+            cap *= 2;
+        }
+        DWORD got = 0;
+        if (!ReadFile(h, buf + n, (DWORD)(cap - n), &got, NULL) || got == 0) break;
+        n += got;
+    }
+    buf[n] = '\0';
+    *len = n;
+    return buf;
+}
+
+/* PowerShell 7.4+, cmd and Git Bash pass fzf's UTF-8 bytes on as they are;
+ * Windows PowerShell 5.1 re-encodes a native pipeline with $OutputEncoding.
+ * Text that is not UTF-8 is taken as the console's code page. */
+static char *to_utf8(char *text, size_t len)
+{
+    if (len == 0 || len > SDL_MAX_SINT32) return text;
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, (int)len, NULL, 0) > 0) return text;
+    UINT cp = GetConsoleCP();
+    if (!cp) cp = CP_ACP;
+    int wn = MultiByteToWideChar(cp, 0, text, (int)len, NULL, 0);
+    WCHAR *wide = wn > 0 ? SDL_malloc(sizeof(WCHAR) * (size_t)wn) : NULL;
+    if (!wide) return text;
+    MultiByteToWideChar(cp, 0, text, (int)len, wide, wn);
+    int un = WideCharToMultiByte(CP_UTF8, 0, wide, wn, NULL, 0, NULL, NULL);
+    char *utf8 = un > 0 ? SDL_malloc((size_t)un + 1) : NULL;
+    if (utf8) {
+        WideCharToMultiByte(CP_UTF8, 0, wide, wn, utf8, un, NULL, NULL);
+        utf8[un] = '\0';
+        SDL_free(text);
+        text = utf8;
+    }
+    SDL_free(wide);
+    return text;
+}
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+
+static bool stdin_redirected(bool explicit_dash)
+{
+    struct stat st;
+    if (fstat(0, &st) != 0) return false;
+    return explicit_dash || S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode);
+}
+
+static char *read_stdin(size_t *len)
+{
+    size_t cap = 4096, n = 0;
+    char *buf = SDL_malloc(cap + 1);
+    if (!buf) return NULL;
+    for (;;) {
+        if (n == cap) {
+            if (cap >= STDIN_MAX) break;
+            char *b = SDL_realloc(buf, cap * 2 + 1);
+            if (!b) break;
+            buf = b;
+            cap *= 2;
+        }
+        ssize_t got = read(0, buf + n, cap - n);
+        if (got <= 0) break;
+        n += (size_t)got;
+    }
+    buf[n] = '\0';
+    *len = n;
+    return buf;
+}
+
+static char *to_utf8(char *text, size_t len)
+{
+    (void)len;
+    return text;
+}
+#endif
+
+/* Adds every non-empty line of stdin as a file, at the current end of the
+ * list. The text stays allocated: the names are mdv's for its whole run. */
+static void add_stdin_files(CliOptions *out, int *cap)
+{
+    size_t len = 0;
+    char *text = read_stdin(&len);
+    if (!text) return;
+    text = to_utf8(text, len);
+    out->piped_first = out->file_count;
+    char *p = text;
+    if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) p += 3;
+    while (*p) {
+        char *line = p;
+        while (*p && *p != '\n') ++p;
+        char *end = p;
+        if (*p) *p++ = '\0';
+        while (end > line && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t')) *--end = '\0';
+        while (*line == ' ' || *line == '\t') ++line;
+        if (*line) add_file(out, cap, line);
+    }
+    out->piped_count = out->file_count - out->piped_first;
+    if (out->piped_count == 0) SDL_free(text);
+}
+
 static bool is(const char *arg, const char *a, const char *b)
 {
     return SDL_strcmp(arg, a) == 0 || (b && SDL_strcmp(arg, b) == 0);
@@ -612,7 +799,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
 {
     SDL_zerop(out);
     out->serif = true; /* Source Serif 4 body text unless --sans */
-    bool only_files = false;
+    bool only_files = false, read_stdin_done = false;
     int files_cap = 0;
     for (int i = 1; i < argc; ++i) {
         const char *a = argv[i];
@@ -695,12 +882,25 @@ int cli_parse(int argc, char **argv, CliOptions *out)
         } else if (!only_files && (is(a, "/?", "/h") || is(a, "/help", NULL))) {
             print(HELP, false);
             return 0;
+        } else if (!only_files && is(a, "-", NULL)) {
+            /* mdv -: the file names are on stdin (read once). */
+            if (!read_stdin_done && stdin_redirected(true)) add_stdin_files(out, &files_cap);
+            read_stdin_done = true;
+            if (!out->file && out->file_count > 0) out->file = out->files[0];
+            if (out->file_count == 0) out->stdin_empty = true;
         } else {
             /* Only an argument with * or ? costs anything here. */
             if (!expand_wildcards(out, &files_cap, a)) add_file(out, &files_cap, a);
             if (!out->file && out->file_count > 0) out->file = out->files[0];
         }
     }
+    /* No FILE but a pipe: fd -e md | fzf | mdv. */
+    if (out->file_count == 0 && !read_stdin_done && !out->path_op && stdin_redirected(false)) {
+        add_stdin_files(out, &files_cap);
+        out->file = out->file_count > 0 ? out->files[0] : NULL;
+        out->stdin_empty = out->file_count == 0;
+    }
+    if (out->stdin_empty && out->file_count == 0) return 1; /* fzf cancelled: no window */
     if (out->output) out->png = true; /* -o alone means --png */
     if (out->png && out->file_count == 0) {
         print("mdv: --png needs a Markdown file to render\n"

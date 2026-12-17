@@ -3329,7 +3329,7 @@ int main(int argc, char **argv)
     }
     /* Started from a shell: the viewer goes on detached from its console,
      * so the shell does not wait for the window to close. */
-    if (cli_detach_from_console()) {
+    if (cli_detach_from_console(&opts)) {
         SDL_free(opts.files);
         return 0;
     }

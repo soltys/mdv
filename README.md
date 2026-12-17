@@ -51,6 +51,7 @@ by dropping it on the window, with Ctrl+O, or from a terminal:
 ```
 mdv file.md          # view a file
 mdv a.md b.md        # several files, one tab each (docs\*.md works too)
+fd -e md | fzf | mdv # open the file picked in fzf (names on stdin, one a line)
 mdv -e file.md       # with the editor open from the start (also --edit)
 mdv --dark file.md   # dark theme (--light, --theme=system)
 mdv --sans file.md   # text in Open Sans instead of Source Serif 4

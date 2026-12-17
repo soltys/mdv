@@ -112,6 +112,22 @@ again when it is shown if its file changed meanwhile. With the editor running, e
 tab is a buffer in the same Neovim, so switching tabs switches buffers (unsaved
 edits stay in their buffer), and `:bnext` or `gf` in Neovim shows that file's tab.
 
+
+### Picking a file with fzf
+
+With no file on the command line and stdin coming from a pipe, mdv reads the
+file names from stdin, one a line, so any picker can choose what it opens:
+
+```
+fd -e md | fzf | mdv          # the file you pick in fzf
+fd -e md | fzf -m | mdv       # several (Tab in fzf), one tab each
+mdv < list.txt                # every file named in list.txt
+fd -e md | fzf | mdv a.md -  # - adds the picked file to the ones named
+```
+
+Press Esc in fzf and mdv opens no window. The shell gets its prompt back as
+soon as the window is up, the same as `mdv file.md`.
+
 ## Saving as PNG
 
 `F12` saves the whole document, not just the part on screen, as one PNG image.
