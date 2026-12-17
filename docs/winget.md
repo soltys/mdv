@@ -72,3 +72,25 @@ soltys/winget-pkgs only, permissions **Contents: Read and write** and
 **Workflows: Read and write** (the branch starts at Microsoft's master, whose
 workflow files can differ from the fork's). Without the secret steps 1 and 3
 still run.
+
+## Submitting with Komac (the *komac* tick)
+
+Tick *komac* together with *winget* and, instead of step 2,
+[Komac](https://github.com/russellbanks/Komac) opens the pull request into
+microsoft/winget-pkgs itself: `komac update soltys.mdv --version <v> --urls
+<installer of the GitHub release> --submit`. Komac builds the new manifests
+from the version already in winget-pkgs (descriptions, tags and so on carry
+over) and the new installer, pushes a branch to the fork soltys/winget-pkgs
+and opens the PR; the issue then links that PR. The artifact from step 1 is
+still made.
+
+Needs:
+
+- soltys.mdv already in microsoft/winget-pkgs (`komac update` only adds
+  versions; the first one goes in by hand, above). The job checks this first.
+- the secret `KOMAC_TOKEN`: a **classic** personal access token with the
+  `public_repo` scope (Komac can't open the PR with a fine-grained token).
+
+If Komac fails, the job falls back to step 2 (fork branch) and the issue says
+so. Komac is built with `cargo install` on the runner, which adds a few
+minutes.

@@ -8,6 +8,10 @@
 #   winget          make the winget manifests (+ fork branch, issue) for
 #                   v<version>, from the installer of its GitHub release:
 #                   this run's new release, or one published earlier.
+#   komac           with winget: let Komac open the update pull request in
+#                   microsoft/winget-pkgs (needs the KOMAC_TOKEN secret and
+#                   soltys.mdv already in winget-pkgs); without it the PR is
+#                   opened by hand from the fork branch.
 name: CI
 
 on:
@@ -19,6 +23,10 @@ on:
         default: false
       winget:
         description: Make winget manifests for that version's GitHub release (this run's or an earlier one)
+        type: boolean
+        default: false
+      komac:
+        description: With winget, submit the pull request to microsoft/winget-pkgs with Komac
         type: boolean
         default: false
 
@@ -37,6 +45,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
       winget: ${{ steps.version.outputs.winget }}
+      komac: ${{ steps.version.outputs.komac }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -50,6 +59,7 @@ jobs:
           REF: ${{ github.ref }}
           RELEASE_INPUT: ${{ inputs.github_release }}
           WINGET_INPUT: ${{ inputs.winget }}
+          KOMAC_INPUT: ${{ inputs.komac }}
         run: |
           $m = Select-String -Path CMakeLists.txt -Pattern 'project\(mdv VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
           if (-not $m) { throw "project(mdv VERSION x.y.z) not found in CMakeLists.txt" }
@@ -64,8 +74,11 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
           "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          if ($env:KOMAC_INPUT -eq 'true' -and $env:WINGET_INPUT -ne 'true') { throw "komac needs winget ticked too" }
+          $komac = $winget -and $env:KOMAC_INPUT -eq 'true'
           "winget=$($winget.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "mdv $version, GitHub release: $release, winget: $winget"
+          "komac=$($komac.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "mdv $version, GitHub release: $release, winget: $winget, komac: $komac"
 
       - name: Tools (CMake >= 4.0, NSIS)
         shell: pwsh
@@ -186,8 +199,39 @@ jobs:
           name: winget-soltys.mdv-${{ needs.windows.outputs.version }}
           path: build/winget/manifests
           if-no-files-found: error
-      - name: Branch in the winget-pkgs fork, issue with the links
+      # Komac (github.com/russellbanks/Komac) makes the manifests itself from
+      # the previous version's (descriptions carried over) plus the new
+      # installer, pushes a branch to the fork soltys/winget-pkgs and opens the
+      # pull request. Its token must be a classic PAT with public_repo (a
+      # fine-grained one can't open the PR), hence a secret of its own.
+      - name: Komac
+        id: komac
+        if: needs.windows.outputs.komac == 'true'
         env:
+          KOMAC_TOKEN: ${{ secrets.KOMAC_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          if [ -z "$KOMAC_TOKEN" ]; then
+            echo "::error::No KOMAC_TOKEN secret (classic PAT, public_repo scope): see docs/winget.md"
+            exit 1
+          fi
+          if ! gh api repos/microsoft/winget-pkgs/contents/manifests/s/soltys/mdv --silent 2>/dev/null; then
+            echo "::error::soltys.mdv is not in microsoft/winget-pkgs yet: the first version goes in by hand (docs/winget.md)"
+            exit 1
+          fi
+          cargo install --locked --no-default-features --features rustls komac
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/mdv-$VERSION-setup.exe"
+          GITHUB_TOKEN=$KOMAC_TOKEN KOMAC_NO_UPDATE_NOTIFIER=1 \
+            komac update soltys.mdv --version "$VERSION" --urls "$url" --submit 2>&1 | tee komac.log
+          pr=$(grep -o 'https://github.com/microsoft/winget-pkgs/pull/[0-9]*' komac.log | tail -1 || true)
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+      - name: Branch in the winget-pkgs fork, issue with the links
+        if: ${{ !cancelled() }} # also after a failed Komac step: then the fork branch
+        env:
+          KOMAC: ${{ steps.komac.outcome == 'success' }}
+          KOMAC_FAILED: ${{ steps.komac.outcome == 'failure' }}
+          KOMAC_PR: ${{ steps.komac.outputs.pr }}
           WINGET_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.windows.outputs.version }}
@@ -198,7 +242,13 @@ jobs:
             echo
             echo "winget manifests: artifact \`winget-soltys.mdv-$VERSION\` of [this run]($RUN_URL)."
             echo
-            if [ -z "$WINGET_TOKEN" ]; then
+            if [ "$KOMAC_FAILED" = true ]; then
+              echo "Komac failed (see [the run log]($RUN_URL)); the fork branch below is the fallback."
+              echo
+            fi
+            if [ "$KOMAC" = true ]; then
+              echo "Komac opened the pull request: ${KOMAC_PR:-see [the run log]($RUN_URL)}"
+            elif [ -z "$WINGET_TOKEN" ]; then
               echo "No \`WINGET_PKGS_TOKEN\` secret, so no branch was made in the winget-pkgs fork (see docs/winget.md)."
             elif out=$(GH_TOKEN=$WINGET_TOKEN sh tools/winget-branch.sh "$VERSION" "build/winget/manifests/s/soltys/mdv/$VERSION"); then
               printf '%s\n' "$out"
@@ -207,6 +257,8 @@ jobs:
             fi
           } > issue.md
           cat issue.md >> "$GITHUB_STEP_SUMMARY"
-          jq -n --arg t "winget: submit mdv $VERSION" --rawfile b issue.md \
+          title="winget: submit mdv $VERSION"
+          [ "$KOMAC" = true ] && title="winget: mdv $VERSION submitted by Komac"
+          jq -n --arg t "$title" --rawfile b issue.md \
             '{title: $t, body: $b, assignees: ["soltys"]}' |
             gh api "repos/$GITHUB_REPOSITORY/issues" --input - --jq .html_url
