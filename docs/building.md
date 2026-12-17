@@ -125,9 +125,11 @@ plain version.
 `windows-2025` runner (Visual Studio 2026) with a parallel build, checks `mdv --version`, and keeps
 both as the run's artifacts. It runs only when started by hand: Actions > CI >
 Run workflow. To release, bump the version in `project()`, push, and run the
-workflow on `main` with *release* ticked: it publishes GitHub release
+workflow on `main` with *github_release* ticked: it publishes GitHub release
 `v<version>` with the installer, its SHA-256 and the portable mdv.exe (skipped
-when that tag already exists). A release run also builds the winget
-manifests from the uploaded installer and, once `soltys.mdv` is in
-winget-pkgs and the `WINGET_TOKEN` secret is set, opens the winget-pkgs
-update pull request; see [winget.md](winget.md).
+when that tag already exists). Tick *winget* (on its own or together with
+*github_release*) to build the winget manifests from that release's installer,
+push the `soltys.mdv-<version>` branch to the winget-pkgs fork when the
+`WINGET_PKGS_TOKEN` secret is set, and open an issue with the links; see
+[winget.md](winget.md). *winget* alone needs `v<version>` to be released
+already (the run fails early otherwise).

@@ -24,9 +24,11 @@ pwsh tools/winget-manifests.ps1 -Version 0.7.4 -Sha256 <hash> -ReleaseDate 2026-
 The version defaults to the one in CMakeLists.txt, the date to today (UTC),
 the folder to `build/winget` (`-OutDir`).
 
-The CI release job ("release" ticked) also runs the `winget` job, which builds
-the manifests from the uploaded installer and keeps them as the artifact
-`winget-soltys.mdv-<version>`.
+The CI `winget` job runs when *winget* is ticked (separately from
+*github_release*): it downloads the installer of GitHub release `v<version>`
+(made in the same run, or earlier), builds the manifests from it and keeps
+them as the artifact `winget-soltys.mdv-<version>`. With *winget* alone the
+version must already be released.
 
 ## First submission (by hand, once)
 

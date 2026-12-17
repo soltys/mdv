@@ -1,15 +1,24 @@
 # Build mdv.exe and the Windows installer with MSVC (Visual Studio 2026).
 # Runs only when started by hand (Actions > CI > Run workflow). The version is
-# the one in CMakeLists.txt (project(mdv VERSION x.y.z)); tick "release" to
-# also publish GitHub release v<version> with the installer (only from main,
-# and only once per version: a version that already has its tag is skipped).
+# the one in CMakeLists.txt (project(mdv VERSION x.y.z)). Two separate ticks,
+# both only from main:
+#   github_release  publish GitHub release v<version> with the installer
+#                   (once per version: a version that already has its tag
+#                   is skipped)
+#   winget          make the winget manifests (+ fork branch, issue) for
+#                   v<version>, from the installer of its GitHub release:
+#                   this run's new release, or one published earlier.
 name: CI
 
 on:
   workflow_dispatch:
     inputs:
-      release:
-        description: Publish a release of the current CMake version (if it has no tag yet)
+      github_release:
+        description: Publish a GitHub release of the current CMake version (if it has no tag yet)
+        type: boolean
+        default: false
+      winget:
+        description: Make winget manifests for that version's GitHub release (this run's or an earlier one)
         type: boolean
         default: false
 
@@ -27,6 +36,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
+      winget: ${{ steps.version.outputs.winget }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -38,7 +48,8 @@ jobs:
         shell: pwsh
         env: # passed as data, never pasted into the script
           REF: ${{ github.ref }}
-          RELEASE_INPUT: ${{ inputs.release }}
+          RELEASE_INPUT: ${{ inputs.github_release }}
+          WINGET_INPUT: ${{ inputs.winget }}
         run: |
           $m = Select-String -Path CMakeLists.txt -Pattern 'project\(mdv VERSION ([0-9]+\.[0-9]+\.[0-9]+)'
           if (-not $m) { throw "project(mdv VERSION x.y.z) not found in CMakeLists.txt" }
@@ -46,9 +57,15 @@ jobs:
           $tagged = git tag --list "v$version"
           $onMain = $env:REF -eq 'refs/heads/main'
           $release = $onMain -and -not $tagged -and $env:RELEASE_INPUT -eq 'true'
+          $winget = $onMain -and $env:WINGET_INPUT -eq 'true'
+          if ($env:WINGET_INPUT -eq 'true' -and -not $onMain) { Write-Warning "winget is only made from main: skipped" }
+          if ($winget -and -not $tagged -and -not $release) {
+            throw "winget: v$version has no GitHub release yet; tick github_release too (or bump the version)"
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
           "release=$($release.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Host "mdv $version, release: $release"
+          "winget=$($winget.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Host "mdv $version, GitHub release: $release, winget: $winget"
 
       - name: Tools (CMake >= 4.0, NSIS)
         shell: pwsh
@@ -125,13 +142,20 @@ jobs:
             --generate-notes \
             "$setup" "$setup.sha256" "$(find . -name mdv.exe | head -1)#mdv.exe (portable, no installer)"
 
-  # winget (docs/winget.md): the manifests for this version as a build
+  # winget (docs/winget.md): the manifests for this version's GitHub release
+  # (its installer is downloaded from the release, so the hash matches what
+  # winget will fetch) as a build
   # artifact; with a WINGET_PKGS_TOKEN secret also a branch soltys.mdv-<version>
   # in the soltys/winget-pkgs fork (the pull request to Microsoft is opened by
   # hand); then an issue here, assigned to soltys, with all the links.
   winget:
     name: winget manifests v${{ needs.windows.outputs.version }}
     needs: [windows, release]
+    # Also when the release job was skipped (released in an earlier run).
+    if: >-
+      always() && needs.windows.result == 'success' &&
+      needs.windows.outputs.winget == 'true' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -140,10 +164,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: mdv-${{ needs.windows.outputs.version }}-windows-x64
-          path: dist
+      - name: Installer from the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "mdv-$VERSION-setup.exe" --dir dist
+          ls -l dist
       - name: Manifests
         shell: pwsh
         env:
