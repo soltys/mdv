@@ -23,6 +23,12 @@ Actions). Locally: `komac token add`.
 
 ## First submission (once, on Windows)
 
+Done for 0.7.4 by hand:
+[microsoft/winget-pkgs#507032](https://github.com/microsoft/winget-pkgs/pull/507032)
+(validation passed, waiting for a moderator). Once it is merged, CI handles
+every later version. The steps below are only needed if that ever has to be
+redone.
+
 `komac update` only adds versions to a package that is already in
 winget-pkgs, so the first version is submitted from a terminal with
 `komac new` (`winget install komac`). It asks for what the flags don't give
