@@ -27,6 +27,11 @@ mdv path\to\file.md
 - Each call opens a new window. To show several files, pass them in one call
   and each gets a tab: `mdv README.md docs\plan.md`. Wildcards work in any
   shell: `mdv docs\*.md`.
+- File names can also come on stdin, one a line: `fd -e md | fzf | mdv`
+  opens what the user picks in fzf, `git diff --name-only -- *.md | mdv`
+  opens every changed Markdown file in tabs. mdv reads stdin only when it
+  gets no FILE (or FILE is `-`), so always pass a FILE when you are not
+  piping names in. Empty stdin (fzf cancelled) opens no window and exits 1.
 - Relative paths are resolved from the current directory; links and images
   inside the file are resolved relative to the file, and `/path` links from
   the repository root (the folder with `.git`). `file.cs#L45` links open
