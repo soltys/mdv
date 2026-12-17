@@ -128,8 +128,7 @@ Run workflow. To release, bump the version in `project()`, push, and run the
 workflow on `main` with *github_release* ticked: it publishes GitHub release
 `v<version>` with the installer, its SHA-256 and the portable mdv.exe (skipped
 when that tag already exists). Tick *winget* (on its own or together with
-*github_release*) to build the winget manifests from that release's installer,
-push the `soltys.mdv-<version>` branch to the winget-pkgs fork when the
-`WINGET_PKGS_TOKEN` secret is set, and open an issue with the links; see
-[winget.md](winget.md). *winget* alone needs `v<version>` to be released
-already (the run fails early otherwise).
+*github_release*) to have [Komac](https://github.com/russellbanks/Komac) open
+the pull request for that release in microsoft/winget-pkgs (needs the
+`KOMAC_TOKEN` secret); see [winget.md](winget.md). *winget* alone needs
+`v<version>` to be released already (the run fails early otherwise).

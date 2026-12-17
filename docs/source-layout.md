@@ -33,6 +33,5 @@
 | `nvim/init.lua` | Config of the embedded Neovim (see [editor.md](editor.md)) |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
-| `.github/workflows/ci.yml` | Windows build, installer, releases and winget manifests |
-| `tools/winget-manifests.ps1` | winget manifests for a release (see [winget.md](winget.md)) |
+| `.github/workflows/ci.yml` | Windows build, installer, releases and winget submission (Komac) |
 | `art/` | PICO-8 sprite sheets and the PNGs generated from them by [pixelart](https://github.com/soltys/pixelart) |
