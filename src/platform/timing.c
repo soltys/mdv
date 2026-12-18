@@ -56,7 +56,9 @@ static Uint64 now(void)
 #endif
 }
 
-static double ms(Uint64 ticks) { return (double)ticks * 1000.0 / (double)freq; }
+/* freq is 0 until timing_init(); programs that never call it (the tests)
+ * still link this file, and MSVC's whole-program optimisation sees that. */
+static double ms(Uint64 ticks) { return freq ? (double)ticks * 1000.0 / (double)freq : 0.0; }
 
 /* ------------------------------------------------------------ output -- */
 
