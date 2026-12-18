@@ -1,7 +1,7 @@
 /* Build-time helper (never shipped): trims an embedded font with HarfBuzz's
  * subsetter and stores the result zstd-compressed (or as plain TTF).
  *
- *   font_trim [--remove-colrv1 | --keep-only-colrv1] <in.ttf> <out.ttf.zst | out.ttf>
+ *   font_trim [--keep-only-colrv1] <in.ttf> <out.ttf.zst | out.ttf>
  *
  * Default (Roboto Mono Nerd Font faces): every code point outside the
  * Private Use Areas (U+E000-F8FF and planes 15-16, where Nerd Fonts puts
@@ -10,12 +10,8 @@
  * the first fallback of the Italic, Bold and Bold Italic faces, so an icon
  * in bold code still shows, one cell wide.
  *
- * --remove-colrv1 (Noto Color Emoji): every code point is kept, but the COLRv1
- * colour outlines (COLR + CPAL and the ~38,000 glyphs only they use) go.
- * The font carries each emoji twice, also as SVG, and FreeType only draws
- * the SVG copy (COLRv1 needs a painter FreeType does not have).
- *
- * --keep-only-colrv1 (Noto Color Emoji, the other way round): the SVG copy goes and
+ * --keep-only-colrv1 (Noto Color Emoji, which carries every emoji twice, as
+ * SVG and as COLRv1): the SVG copy goes and
  * a stand-in SVG table takes its place, in which every glyph with COLRv1
  * paint points to one empty document starting with <svg id="mdv-colrv1".
  * FreeType then sends those glyphs to mdv's SVG hooks (src/render/colr.c), which
@@ -98,13 +94,12 @@ static double saved(size_t before, size_t after)
 
 int main(int argc, char **argv)
 {
-    const int emoji = argc == 4 && strcmp(argv[1], "--remove-colrv1") == 0;
     const int colrv1 = argc == 4 && strcmp(argv[1], "--keep-only-colrv1") == 0;
-    if (argc != 3 + (emoji || colrv1)) {
-        fprintf(stderr, "usage: font_trim [--remove-colrv1 | --keep-only-colrv1] <in.ttf> <out.ttf.zst | out.ttf>\n");
+    if (argc != 3 + colrv1) {
+        fprintf(stderr, "usage: font_trim [--keep-only-colrv1] <in.ttf> <out.ttf.zst | out.ttf>\n");
         return 2;
     }
-    argv += emoji || colrv1;
+    argv += colrv1;
     hb_blob_t *blob = hb_blob_create_from_file_or_fail(argv[1]);
     if (!blob) { fprintf(stderr, "font_trim: cannot read %s\n", argv[1]); return 1; }
     hb_face_t *face = hb_face_create(blob, 0);
@@ -121,13 +116,8 @@ int main(int argc, char **argv)
     hb_set_clear(hb_subset_input_glyph_set(input));
     size_t dropped = 0;
     for (hb_codepoint_t c = HB_SET_VALUE_INVALID; hb_set_next(all, &c);) {
-        if (!emoji && !colrv1 && is_pua(c)) ++dropped;
+        if (!colrv1 && is_pua(c)) ++dropped;
         else hb_set_add(keep, c);
-    }
-    if (emoji) {
-        hb_set_t *drop = hb_subset_input_set(input, HB_SUBSET_SETS_DROP_TABLE_TAG);
-        hb_set_add(drop, HB_TAG('C', 'O', 'L', 'R'));
-        hb_set_add(drop, HB_TAG('C', 'P', 'A', 'L'));
     }
     if (colrv1) {
         hb_set_add(hb_subset_input_set(input, HB_SUBSET_SETS_DROP_TABLE_TAG), HB_TAG('S', 'V', 'G', ' '));

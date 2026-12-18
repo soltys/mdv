@@ -25,8 +25,6 @@ option(MDV_RELEASE "Release build: report the plain version, without +build.gcom
 # What goes into mdv.exe (cmake/Fonts.cmake, cmake/Grammars.cmake explain each).
 option(MDV_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller mdv.exe)" ON)
 option(MDV_TRIM_MONO_ICONS "Drop the Nerd Font icons from the non-Regular mono faces" ON)
-option(MDV_EMOJI_COLRV1 "Keep only Noto Color Emoji's COLRv1 copy, painted by src/render/colr.c" ON)
-option(MDV_STRIP_EMOJI_COLRV1 "Without MDV_EMOJI_COLRV1: drop the unused COLRv1 copy instead" ON)
 option(MDV_PACK_GRAMMARS "Store the tree-sitter grammars' tables compressed" ON)
 # Development.
 option(MDV_BUILD_TESTS "Build the tests (ctest)" ${PROJECT_IS_TOP_LEVEL})

@@ -145,19 +145,15 @@ set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 #   point outside the Private Use Areas stays. Only Regular keeps the icons,
 #   and src/render/fonts.c makes it the first fallback of the other three faces,
 #   so icons in bold or italic code still show.
-# - Noto Color Emoji holds every emoji twice, as SVG and as COLRv1. With
-#   MDV_EMOJI_COLRV1 (default) the SVG copy goes (6.6 -> ~2.4 MB packed) and
-#   src/render/colr.c paints the COLRv1 glyphs with HarfBuzz's raster library;
-#   without it, MDV_STRIP_EMOJI_COLRV1 drops the COLRv1 copy instead and
-#   plutosvg draws the SVG one (4.1 MB packed).
+# - Noto Color Emoji holds every emoji twice, as SVG and as COLRv1. The SVG
+#   copy goes (6.6 -> ~2.4 MB packed) and src/render/colr.c paints the
+#   COLRv1 glyphs with HarfBuzz's raster library.
 set(MDV_TRIMMED_FONTS "")
 set(_trims "")
 if(MDV_TRIM_MONO_ICONS)
     list(APPEND _trims ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
 endif()
-if(MDV_EMOJI_COLRV1 OR MDV_STRIP_EMOJI_COLRV1)
-    list(APPEND _trims NOTO_EMOJI)
-endif()
+list(APPEND _trims NOTO_EMOJI)
 if(_trims)
     set(_hb "${sdl3_ttf_SOURCE_DIR}/external/harfbuzz/src")
     add_executable(mdv_font_trim tools/font_trim.c "${_hb}/harfbuzz-subset.cc")
@@ -176,12 +172,9 @@ if(_trims)
         if(MDV_COMPRESS_FONTS)
             string(APPEND _dst ".zst")
         endif()
-        if(_f STREQUAL "NOTO_EMOJI" AND MDV_EMOJI_COLRV1)
+        if(_f STREQUAL "NOTO_EMOJI")
             set(_mode --keep-only-colrv1)
             set(_what "Keeping only the COLRv1 emoji in ${_name}")
-        elseif(_f STREQUAL "NOTO_EMOJI")
-            set(_mode --remove-colrv1)
-            set(_what "Removing the unused COLRv1 emoji from ${_name}")
         else()
             set(_mode "")
             set(_what "Removing the Nerd Font icons from ${_name}")
