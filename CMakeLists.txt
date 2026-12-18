@@ -99,6 +99,10 @@ add_library(mdv_core STATIC
     src/document.h
     src/view.c
     src/view.h
+    src/view_copy.c
+    src/view_draw.c
+    src/view_internal.h
+    src/view_select.c
     src/diagram.c
     src/diagram.h
     src/mermaid_model.h
