@@ -1,5 +1,6 @@
 /* Keyboard and mouse: which part of mdv gets each event. */
 #include "input.h"
+#include "keymap.h"
 #include "actions.h"
 #include "app.h"
 #include "chrome.h"
@@ -71,10 +72,6 @@ static void viewer_key(const SDL_KeyboardEvent *k)
         if (!ctrl || shift || alt) return;
         view_scroll_by(v, -(float)n * page);
         break;
-    case SDLK_F3: /* F3 / Shift+F3: next / previous match */
-        if (ctrl || alt) return;
-        search_next(shift);
-        return;
     case SDLK_G:
         if (ctrl || alt) return;
         if (shift) { /* G: end, or [count]G: that source line */
@@ -94,89 +91,6 @@ static void viewer_key(const SDL_KeyboardEvent *k)
     }
     app.viewer_scrolled = true;
     app.dirty = true;
-}
-
-/* App shortcuts use Ctrl+Shift so they never collide with AltGr letters
- * (AltGr = Ctrl+Alt on Windows) or with Neovim's own Ctrl mappings. */
-static bool app_shortcut(const SDL_KeyboardEvent *k)
-{
-    const bool ctrl = (k->mod & SDL_KMOD_CTRL) != 0;
-    const bool shift = (k->mod & SDL_KMOD_SHIFT) != 0;
-    const bool alt = (k->mod & SDL_KMOD_ALT) != 0;
-    if (!ctrl || !shift || alt) {
-        if (!ctrl || shift || alt || app.focus != PANE_VIEWER) return false;
-        switch (k->key) {
-        case SDLK_O:
-            action_open_dialog();
-            return true;
-        case SDLK_F: /* find, as everywhere else on Windows (also / and ?) */
-            search_begin(false);
-            return true;
-        case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS:
-            action_set_zoom(app.zoom + 0.1f);
-            return true;
-        case SDLK_MINUS: case SDLK_KP_MINUS:
-            action_set_zoom(app.zoom - 0.1f);
-            return true;
-        case SDLK_0: case SDLK_KP_0:
-            action_set_zoom(1.0f);
-            return true;
-        case SDLK_A:
-            view_select_all(&app.view);
-            app.dirty = true;
-            return true;
-        case SDLK_C:
-        case SDLK_INSERT:
-            action_copy_selection(true);
-            return true;
-        default:
-            return false;
-        }
-    }
-    switch (k->key) {
-    /* The preview's base text size (zoom is the same keys without Shift). */
-    case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS:
-        action_set_text_size(app.view.body_px + 1.0f);
-        return true;
-    case SDLK_MINUS: case SDLK_KP_MINUS:
-        action_set_text_size(app.view.body_px - 1.0f);
-        return true;
-    case SDLK_0: case SDLK_KP_0:
-        action_set_text_size(VIEW_BODY_PX_DEFAULT);
-        return true;
-    case SDLK_T: /* outline panel on/off */
-        action_toggle_outline();
-        return true;
-    case SDLK_C: /* copy the preview selection as plain text */
-        if (app.focus != PANE_VIEWER) return false;
-        action_copy_selection(false);
-        return true;
-    case SDLK_X: /* swap which side the editor is on */
-        app.editor_second = !app.editor_second;
-        app_relayout();
-        return true;
-    case SDLK_O: /* split orientation */
-        app.vertical = !app.vertical;
-        app_relayout();
-        return true;
-    case SDLK_S: /* split on/off (off = viewer only) */
-        app_set_layout(LAYOUT_VIEWER);
-        return true;
-    case SDLK_E: /* editor only on/off */
-        app_set_layout(LAYOUT_EDITOR);
-        return true;
-    case SDLK_TAB: /* move keyboard focus between panes */
-        if (app_editor_visible() && app_viewer_visible()) {
-            app.focus = app.focus == PANE_EDITOR ? PANE_VIEWER : PANE_EDITOR;
-            app_relayout();
-        }
-        return true;
-    case SDLK_N: /* new file / open dialog */
-        action_open_dialog();
-        return true;
-    default:
-        return false;
-    }
 }
 
 void input_set_cursor(SDL_SystemCursor id)
@@ -221,50 +135,6 @@ void input_hover_at_mouse(void)
     SDL_GetMouseState(&x, &y);
     app_to_pixels(&x, &y);
     viewer_hover(x, y);
-}
-
-/* Ctrl+Tab and friends. Returns true when the key was a tab shortcut. */
-static bool tab_shortcut(const SDL_KeyboardEvent *k)
-{
-    const bool ctrl = (k->mod & SDL_KMOD_CTRL) != 0;
-    const bool shift = (k->mod & SDL_KMOD_SHIFT) != 0;
-    const bool alt = (k->mod & SDL_KMOD_ALT) != 0;
-    if (!ctrl || alt) return false;
-    switch (k->key) {
-    case SDLK_TAB:
-        if (!shift) {
-            tab_next(1);
-            return true;
-        }
-        /* Ctrl+Shift+Tab moves the focus between the panes while both are
-         * shown; with one pane it goes to the previous tab. */
-        if (app_editor_visible() && app_viewer_visible()) return false;
-        tab_next(-1);
-        return true;
-    case SDLK_PAGEDOWN:
-    case SDLK_PAGEUP: {
-        const int step = k->key == SDLK_PAGEDOWN ? 1 : -1;
-        if (shift) tab_move(app.tabs.active, SDL_clamp(app.tabs.active + step, 0, app.tabs.count - 1));
-        else tab_next(step);
-        return true;
-    }
-    case SDLK_F4:
-        if (shift) return false;
-        tab_close(app.tabs.active);
-        return true;
-    case SDLK_W:
-        if (shift || app.focus != PANE_VIEWER) return false;
-        tab_close(app.tabs.active);
-        return true;
-    default:
-        /* Ctrl+1 ... Ctrl+8: that tab, Ctrl+9: the last one. */
-        if (!shift && app.focus == PANE_VIEWER && k->key >= SDLK_1 && k->key <= SDLK_9) {
-            int n = (int)(k->key - SDLK_1);
-            tab_activate(k->key == SDLK_9 ? app.tabs.count - 1 : SDL_min(n, app.tabs.count - 1), true);
-            return true;
-        }
-        return false;
-    }
 }
 
 static void update_autoscroll_cursor(void)
@@ -330,7 +200,13 @@ bool input_event(const SDL_Event *e)
         app_request_quit();
         break;
     case SDL_EVENT_KEY_DOWN:
-        if (e->key.key == SDLK_F1 && !(e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
+        const KeyContext ctx = {
+            .viewer_focused = app.focus == PANE_VIEWER,
+            .both_panes = app_editor_visible() && app_viewer_visible(),
+            .notepad_focused = app.np_ok && app.focus == PANE_EDITOR && app_editor_visible(),
+        };
+        const KeyBinding *b = keymap_find(e->key.key, e->key.mod, &ctx);
+        if (b && b->action == ACT_HELP) {
             help_toggle();
             break;
         }
@@ -342,30 +218,7 @@ bool input_event(const SDL_Event *e)
             search_key(&e->key);
             break;
         }
-        if (!(e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI))) {
-            if (e->key.key == SDLK_F2) { action_copy_path(); break; }
-            if (e->key.key == SDLK_F5) { action_reload(); break; }
-            if (e->key.key == SDLK_F8) { action_toggle_theme(); break; }
-            if (e->key.key == SDLK_F7) { action_toggle_serif(); break; }
-            if (e->key.key == SDLK_F12) { action_save_png_dialog(); break; }
-        }
-        if ((e->key.mod & SDL_KMOD_LALT) && !(e->key.mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT)) &&
-            (e->key.key == SDLK_LEFT || e->key.key == SDLK_RIGHT) && app.focus == PANE_VIEWER) {
-            nav_history(e->key.key == SDLK_RIGHT);
-            break;
-        }
-        if (app.np_ok && app.focus == PANE_EDITOR && app_editor_visible() && e->key.key == SDLK_S &&
-            (e->key.mod & SDL_KMOD_CTRL) && !(e->key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_ALT))) {
-            editpane_notepad_save(); /* Ctrl+S, handed over by the Notepad pane */
-            break;
-        }
-        if (tab_shortcut(&e->key)) break;
-        if (app_shortcut(&e->key)) break;
-        if ((e->key.mod & SDL_KMOD_CTRL) && !(e->key.mod & SDL_KMOD_RALT) &&
-            (e->key.key == SDLK_Q) && app.focus == PANE_VIEWER) {
-            app_request_quit();
-            break;
-        }
+        if (b && action_run(b->action, b->arg)) break;
         if (app.focus == PANE_EDITOR && app.nvim_ok) editpane_key(&e->key);
         else if (app.focus == PANE_EDITOR && app.np_ok) break; /* the pane has its own keys */
         else viewer_key(&e->key);

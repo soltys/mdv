@@ -70,6 +70,8 @@ add_library(mdv_core STATIC
     src/help.h
     src/input.c
     src/input.h
+    src/keymap.c
+    src/keymap.h
     src/loader.c
     src/loader.h
     src/navigate.c

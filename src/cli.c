@@ -6,6 +6,7 @@
  * the shell mdv was started from, which waits for it; with no console at
  * all (Explorer, a shortcut) into a message box. */
 #include "cli.h"
+#include "keymap.h"
 #include "timing.h"
 #include "version.h"
 
@@ -21,7 +22,7 @@
 #define MDV_VERSION "0.0.0-dev"
 #endif
 
-static const char HELP[] =
+static const char HELP_HEAD[] =
 "mdv " MDV_VERSION " - a fast Markdown viewer with a Neovim editor\n"
 "\n"
 "USAGE\n"
@@ -116,138 +117,10 @@ static const char HELP[] =
 "\n"
 "    Options and FILE can come in any order: mdv -e notes.md, mdv notes.md -e.\n"
 "\n"
-"WINDOW LAYOUT\n"
-"    mdv starts as a viewer: only the rendered Markdown. With the editor shown,\n"
-"    the window is split between Neovim and the preview.\n"
-"\n"
-"    Ctrl+Shift+S        Editor beside the preview on / off (off = viewer only)\n"
-"    Ctrl+Shift+E        Editor only on / off\n"
-"    Ctrl+Shift+O        Split side by side / stacked (top and bottom)\n"
-"    Ctrl+Shift+X        Swap which side (or half) the editor is on\n"
-"    Ctrl+Shift+Tab      Move keyboard focus between editor and preview\n"
-"    Ctrl+Shift+T        Outline on / off: the document's headings in a panel\n"
-"                        left of the preview. Click one to jump to it; the\n"
-"                        section on screen is marked as you scroll\n"
-"    F1                  Show / hide the list of shortcuts in the window\n"
-"\n"
-"    Shortcuts use Ctrl+Shift so they never clash with AltGr letters (AltGr is\n"
-"    Ctrl+Alt on Windows) or with Neovim's own Ctrl mappings. Clicking a pane\n"
-"    also gives it focus.\n"
-"\n"
-"FILES\n"
-"    Ctrl+Shift+N        Open files (file dialog, several can be picked), each\n"
-"                        in a new tab; works in both panes\n"
-"    Ctrl+O              The same, when the preview has focus\n"
-"    Drag and drop       Drop files on the window to open them in new tabs\n"
-"    Ctrl+Q              Quit (when the preview has focus)\n"
-"    F2                  Copy the full path of the open file to the clipboard\n"
-"    F5                  Reload the file from disk, keeping the scroll position.\n"
-"                        With the editor running Neovim re-reads it, unless the\n"
-"                        buffer has unsaved changes (then nothing is reloaded)\n"
-"                        mdv also does this by itself whenever the file changes\n"
-"                        on disk (another editor, git, a script), so F5 is\n"
-"                        rarely needed\n"
-"    Alt+Left / Right    Back / forward after following a link or opening a\n"
-"                        file (the mouse's side buttons too); mdv returns to\n"
-"                        where you were scrolled\n"
-"    F7                  Switch the text between Open Sans and Source Serif 4.\n"
-"                        The Aa button in the title bar, left of minimize,\n"
-"                        does the same\n"
-"    F8                  Switch between the light and dark theme; the sun /\n"
-"                        moon button in the title bar does the same. mdv\n"
-"                        keeps the choice, also after a restart; switching\n"
-"                        back to the theme Windows uses follows Windows again\n"
-"    F12                 Save the whole rendered document as a PNG image (asks\n"
-"                        where). The image always has the same width (the\n"
-"                        text column with its margins, 984 pixels at 100%),\n"
-"                        whatever the window's size, times the display scale\n"
-"                        and zoom, in the current light / dark theme. The same\n"
-"                        picture without a window: mdv --png FILE\n"
-"\n"
-"TABS\n"
-"    Every open file has a tab. The tab strip under the title bar appears\n"
-"    once a second file is open; with one file mdv looks as it always did.\n"
-"    Each tab keeps its own scroll position and back / forward history, and\n"
-"    switching back to a tab is instant. A file already open in a tab is not\n"
-"    opened twice: its tab is shown.\n"
-"\n"
-"    Ctrl+Tab            Next tab (also Ctrl+PgDn)\n"
-"    Ctrl+PgUp           Previous tab. Ctrl+Shift+Tab does the same while only\n"
-"                        one pane is shown; with the editor beside the preview\n"
-"                        it moves the focus between them\n"
-"    Ctrl+1 ... Ctrl+8   Tab 1 to 8; Ctrl+9 the last tab (preview focused)\n"
-"    Ctrl+Shift+PgUp/Dn  Move the tab left / right; dragging a tab works too\n"
-"    Ctrl+W              Close the tab (preview focused); Ctrl+F4 anywhere.\n"
-"                        Also the tab's x button or a middle click on it.\n"
-"                        Closing the last tab leaves an empty window\n"
-"    Ctrl+click          On a link to a Markdown file: open it in a new tab\n"
-"                        behind the current one (a middle click too). A plain\n"
-"                        click opens it in the same tab\n"
-"    +                   The button after the last tab opens files; with one\n"
-"                        file open it is in the title bar, left of Aa\n"
-"\n"
-"    mdv watches the file of the tab on screen for changes. A tab that was\n"
-"    in the background is read again when it is shown, if its file changed\n"
-"    meanwhile. The editor is one Neovim for all tabs: each tab is a buffer,\n"
-"    switching tabs switches the buffer (unsaved edits stay in it), and\n"
-"    switching buffers in Neovim (:bnext, gf) shows that file's tab.\n"
-"    Closing a tab drops its buffer unless it has unsaved changes.\n"
-"\n"
-"    With the editor running, files are opened in Neovim and the preview\n"
-"    follows its buffer. Closing the window asks Neovim to quit, so unsaved\n"
-"    changes are never lost silently: Neovim refuses and tells you why.\n"
-"\n"
-"PREVIEW: SCROLLING (Vim-style keys work too)\n"
-"    Up / Down, j / k            One line up / down (5j: five lines)\n"
-"    PgUp / PgDn                 One page up / down\n"
-"    Space / Shift+Space         One page down / up\n"
-"    Ctrl+d / Ctrl+u             Half a page down / up\n"
-"    Ctrl+b                      One page up (Ctrl+F is find)\n"
-"    Home / End, gg / G          Start / end of the document\n"
-"    42G or 42gg                 Jump to source line 42\n"
-"    Mouse wheel                 Scroll the pane under the mouse\n"
-"    Ctrl+wheel, Ctrl+= / Ctrl+- Zoom the preview in / out, 50% to 300%\n"
-"    Ctrl+0                      Zoom back to 100%\n"
-"    Ctrl+Shift+= / Ctrl+Shift+- Preview text size, 10 to 32 px (saved)\n"
-"    Ctrl+Shift+0                Text size back to 16 px\n"
-"    Shift+wheel                 Scroll a wide code block sideways (a\n"
-"                                horizontal wheel or touchpad works too;\n"
-"                                a thin bar shows where you are)\n"
-"\n"
-"PREVIEW: SEARCH\n"
-"    Ctrl+F or /         Search forward; the first match is shown as you type\n"
-"    ?                   Search backward\n"
-"    Enter / Esc         Keep the match / cancel and go back\n"
-"    n / N, F3 / Shift+F3  Next / previous match (wraps around, with a message).\n"
-"                        The search bar and these show which match it is and\n"
-"                        how many there are: \"3 of 12\"\n"
-"\n"
-"    Search is case-insensitive unless the text contains a capital letter.\n"
-"    The current match is selected, so Ctrl+C copies it.\n"
-"\n"
-"PREVIEW: SELECTING AND COPYING\n"
-"    Mouse drag          Select text (dragging past the edge scrolls)\n"
-"    Shift+click         Extend the selection\n"
-"    Ctrl+A              Select everything\n"
-"    Ctrl+C, Ctrl+Insert Copy as rich text: pasting into Word, Outlook, Teams or\n"
-"                        a browser keeps headings, lists, links, tables and code\n"
-"                        colours; plain-text programs get the plain text\n"
-"    Ctrl+Shift+C        Copy as plain text only\n"
-"    Copy button         Hover a code block and click the button in its\n"
-"                        top-right corner to copy its code as plain text\n"
-"                        (no fences, no language name)\n"
-"\n"
-"PREVIEW: LINKS\n"
-"    Click               Open the link. Web and mailto: links open in the\n"
-"                        browser / mail program. Links to Markdown files open in\n"
-"                        mdv (in Neovim when the editor runs). Other local files\n"
-"                        open with their usual program. Programs and scripts\n"
-"                        (.exe, .bat, .ps1, .lnk, ...), other URL schemes and\n"
-"                        files on another computer's share ask first. %20-style\n"
-"                        escapes and file:// links are understood. #anchors\n"
-"                        jump to the heading with that GitHub-style anchor\n"
-"                        (\"## Hello, World!\" is #hello-world), in this file\n"
-"                        or, as in other.md#setup, in the file the link opens.\n"
+/* The shortcut sections come from keymap.c here. */
+;
+
+static const char HELP_TAIL[] =
 "\n"
 "EDITOR\n"
 "    The editor pane is a real Neovim (nvim --embed). Every key except mdv's\n"
@@ -352,6 +225,17 @@ static const char HELP[] =
 static void print(const char *text, bool error)
 {
     cli_print(text, error, true);
+}
+
+/* mdv --help: the options, the shortcuts (keymap.c) and the rest. */
+static void print_help(void)
+{
+    char *keys = keymap_cli_help();
+    char *all = NULL;
+    SDL_asprintf(&all, "%s%s%s", HELP_HEAD, keys ? keys : "", HELP_TAIL);
+    print(all ? all : HELP_HEAD, false);
+    SDL_free(all);
+    SDL_free(keys);
 }
 
 /* mdv 0.2.0+51.gc9c4d40
@@ -832,7 +716,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
             else if (SDL_strncmp(a, "--path-add=", 11) == 0) out->path_op = 1, out->path_dir = a + 11;
             else if (is(a, "--path-remove", NULL)) out->path_op = -1, out->path_dir = NULL;
             else if (SDL_strncmp(a, "--path-remove=", 14) == 0) out->path_op = -1, out->path_dir = a + 14;
-            else if (is(a, "-h", "--help")) { print(HELP, false); return 0; }
+            else if (is(a, "-h", "--help")) { print_help(); return 0; }
             else if (is(a, "-V", "--version")) { print_version(); return 0; }
             else if (is(a, "--", NULL)) only_files = true;
             else {
@@ -880,7 +764,7 @@ int cli_parse(int argc, char **argv, CliOptions *out)
                 }
             }
         } else if (!only_files && (is(a, "/?", "/h") || is(a, "/help", NULL))) {
-            print(HELP, false);
+            print_help();
             return 0;
         } else if (!only_files && is(a, "-", NULL)) {
             /* mdv -: the file names are on stdin (read once). */

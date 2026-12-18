@@ -3,7 +3,10 @@
 #include "app.h"
 #include "clipboard.h"
 #include "editpane.h"
+#include "help.h"
 #include "loader.h"
+#include "navigate.h"
+#include "search.h"
 #include "notepad.h"
 #include "overlays.h"
 #include "paths.h"
@@ -220,4 +223,67 @@ void action_save_png_dialog(void)
     }
     SDL_ShowSaveFileDialog(save_dialog_done, NULL, app.window, filters, 1, def);
     SDL_free(def);
+}
+
+bool action_run(Action a, int arg)
+{
+    switch (a) {
+    case ACT_HELP: help_toggle(); return true;
+    case ACT_COPY_PATH: action_copy_path(); return true;
+    case ACT_RELOAD: action_reload(); return true;
+    case ACT_TOGGLE_SERIF: action_toggle_serif(); return true;
+    case ACT_TOGGLE_THEME: action_toggle_theme(); return true;
+    case ACT_SAVE_PNG: action_save_png_dialog(); return true;
+    case ACT_QUIT: app_request_quit(); return true;
+    case ACT_OPEN: action_open_dialog(); return true;
+    case ACT_SEARCH: search_begin(false); return true; /* find, as everywhere on Windows (also / and ?) */
+    case ACT_SEARCH_NEXT: search_next(false); return true;
+    case ACT_SEARCH_PREV: search_next(true); return true;
+    case ACT_ZOOM_IN: action_set_zoom(app.zoom + 0.1f); return true;
+    case ACT_ZOOM_OUT: action_set_zoom(app.zoom - 0.1f); return true;
+    case ACT_ZOOM_RESET: action_set_zoom(1.0f); return true;
+    case ACT_TEXT_BIGGER: action_set_text_size(app.view.body_px + 1.0f); return true;
+    case ACT_TEXT_SMALLER: action_set_text_size(app.view.body_px - 1.0f); return true;
+    case ACT_TEXT_RESET: action_set_text_size(VIEW_BODY_PX_DEFAULT); return true;
+    case ACT_SELECT_ALL:
+        view_select_all(&app.view);
+        app.dirty = true;
+        return true;
+    case ACT_COPY_RICH: action_copy_selection(true); return true;
+    case ACT_COPY_PLAIN: action_copy_selection(false); return true;
+    case ACT_TOGGLE_SPLIT: app_set_layout(LAYOUT_VIEWER); return true; /* off = viewer only */
+    case ACT_TOGGLE_EDITOR_ONLY: app_set_layout(LAYOUT_EDITOR); return true;
+    case ACT_TOGGLE_ORIENTATION:
+        app.vertical = !app.vertical;
+        app_relayout();
+        return true;
+    case ACT_SWAP_SIDES:
+        app.editor_second = !app.editor_second;
+        app_relayout();
+        return true;
+    case ACT_SWITCH_FOCUS:
+        app.focus = app.focus == PANE_EDITOR ? PANE_VIEWER : PANE_EDITOR;
+        app_relayout();
+        return true;
+    case ACT_TOGGLE_OUTLINE: action_toggle_outline(); return true;
+    case ACT_BACK: nav_history(false); return true;
+    case ACT_FORWARD: nav_history(true); return true;
+    case ACT_TAB_NEXT: tab_next(1); return true;
+    case ACT_TAB_PREV: tab_next(-1); return true;
+    case ACT_TAB_MOVE_LEFT:
+    case ACT_TAB_MOVE_RIGHT: {
+        const int to = app.tabs.active + (a == ACT_TAB_MOVE_RIGHT ? 1 : -1);
+        tab_move(app.tabs.active, SDL_clamp(to, 0, app.tabs.count - 1));
+        return true;
+    }
+    case ACT_TAB_CLOSE: tab_close(app.tabs.active); return true;
+    case ACT_TAB_GOTO:
+        tab_activate(arg < 0 ? app.tabs.count - 1 : SDL_min(arg, app.tabs.count - 1), true);
+        return true;
+    case ACT_NOTEPAD_SAVE: editpane_notepad_save(); return true;
+    case ACT_NONE:
+    case ACT_COUNT:
+        break;
+    }
+    return false;
 }

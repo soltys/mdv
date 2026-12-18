@@ -16,7 +16,7 @@
 
 # ---------------------------------------------------------------- unit --
 # One function test_NAME() in unit/test_NAME.c per entry.
-set(MDV_UNIT_TESTS slug regex links msgpack text mermaid cli)
+set(MDV_UNIT_TESTS slug regex links msgpack text mermaid cli keymap)
 
 set(_list "")
 set(_sources "")

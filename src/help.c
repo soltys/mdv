@@ -1,68 +1,31 @@
 /* F1: the keyboard shortcuts in a panel over the window. */
 #include "help.h"
 #include "app.h"
+#include "keymap.h"
 #include "fonts.h"
 #include "text.h"
 #include "theme.h"
 #include "version.h"
 
-/* F1: every shortcut, in a panel over the whole window. {NULL, title}
- * starts a section, {NULL, NULL} the second column. In the key column
- * [Ctrl] is drawn as a key cap, a '+' right after a cap as a small plus
- * between caps, and any other text (mouse actions, ", ", " / ") as plain
- * muted words. */
-static const char *const HELP[][2] = {
-    {NULL, "General"},
-    {"[F1]", "Show / hide this help"},
-    {"[F2]", "Copy the full path (or the title bar button)"},
-    {"[F5]", "Reload the file from disk"},
-    {"[F12]", "Save the preview as a PNG image"},
-    {"[Ctrl]+[Q]", "Quit (preview focused)"},
-    {NULL, "Appearance"},
-    {"[F8]", "Light / dark theme (also the sun / moon button)"},
-    {"[F7]", "Sans-serif / serif text (also the Aa button)"},
-    {"[Ctrl]+[=] / [\xE2\x88\x92] / [0], [Ctrl]+wheel", "Zoom in / out / 100% (numpad too)"},
-    {"[Ctrl]+[Shift]+[=] / [\xE2\x88\x92] / [0]", "Text size 10 to 32 px / 16 px (remembered)"},
-    {NULL, "Editor and panes"},
-    {"[Ctrl]+[Shift]+[S]", "Editor beside the preview on / off"},
-    {"[Ctrl]+[Shift]+[E]", "Editor only on / off"},
-    {"[Ctrl]+[Shift]+[O]", "Side by side / stacked"},
-    {"[Ctrl]+[Shift]+[X]", "Swap which side the editor is on"},
-    {"[Ctrl]+[Shift]+[Tab]", "Move focus: editor / preview"},
-    {"[Ctrl]+[Shift]+[T]", "Outline of the headings on / off"},
-    {NULL, "Select and copy"},
-    {"Drag, [Shift]+click", "Select text"},
-    {"[Ctrl]+[A]", "Select all"},
-    {"[Ctrl]+[C]", "Copy as rich text"},
-    {"[Ctrl]+[Shift]+[C]", "Copy as plain text"},
-    {"Code block button", "Copy the code"},
-    {NULL, NULL},
-    {NULL, "Files and tabs"},
-    {"[Ctrl]+[O]", "Open files (preview focused)"},
-    {"[Ctrl]+[Shift]+[N]", "Open files in new tabs (or drop them on mdv)"},
-    {"mdv.exe a.md b.md", "Open each file in a tab (-e: with the editor)"},
-    {"[Ctrl]+[PgDn] / [PgUp], [Ctrl]+[Tab]", "Next / previous tab"},
-    {"[Ctrl]+[1] ... [8], [Ctrl]+[9]", "Tab 1 to 8, the last tab (preview focused)"},
-    {"[Ctrl]+[Shift]+[PgUp] / [PgDn]", "Move the tab left / right (or drag it)"},
-    {"[Ctrl]+[W], [Ctrl]+[F4]", "Close the tab (or its x, or a middle click)"},
-    {NULL, "Moving around the preview"},
-    {"Wheel, [PgUp] / [PgDn]", "Scroll (the editor follows)"},
-    {"[Space], [Home] / [End]", "A page down, to the start / end"},
-    {"[j] / [k]", "A line down / up (5j: five lines)"},
-    {"[Ctrl]+[d] / [u] / [b]", "Half a page down / up, a page up"},
-    {"[g][g] / [G]", "Start / end (42G: source line 42)"},
-    {"[Shift]+wheel", "Scroll a wide code block sideways"},
-    {"Scroll bar", "Drag the thumb, click above / below for a page"},
-    {"Middle click", "Autoscroll: move the mouse up / down, click to stop"},
-    {NULL, "Search"},
-    {"[Ctrl]+[F], [/], [?]", "Search (? searches backward)"},
-    {"[n] / [N], [F3] / [Shift]+[F3]", "Next / previous match"},
-    {"[Esc]", "Stop tinting the matches"},
-    {NULL, "Links"},
-    {"Click a link", "Open it (.md files and #headings in mdv)"},
-    {"[Ctrl]+click a link", "Open a .md link in a new tab (or middle click)"},
-    {"[Alt]+[\xE2\x86\x90] / [\xE2\x86\x92]", "Back / forward (or the mouse side buttons)"},
-};
+/* The F1 rows, from keymap.c: {NULL, title} starts a section, {NULL, NULL}
+ * the second column. In the key column [Ctrl] is drawn as a key cap, a '+'
+ * right after a cap as a small plus between caps, and any other text
+ * (mouse actions, ", ", " / ") as plain muted words. */
+static const char *HELP[128][2];
+static int help_rows;
+
+static void collect_rows(void)
+{
+    if (help_rows) return;
+    for (int i = 0; i < KEYMAP_HELP_COUNT && help_rows < (int)SDL_arraysize(HELP); ++i) {
+        const KeyHelp *h = &KEYMAP_HELP[i];
+        if (!h->keys && !h->text && h->more) continue;  /* --help paragraph */
+        if (h->keys && !h->text) continue;               /* --help only */
+        HELP[help_rows][0] = h->keys;
+        HELP[help_rows][1] = h->text;
+        ++help_rows;
+    }
+}
 
 typedef struct HelpCol {
     int first, end;   /* HELP rows [first, end) */
@@ -221,7 +184,8 @@ void help_draw(SDL_Renderer *r)
     SDL_FRect all = {0, 0, (float)w, (float)h};
     SDL_RenderFillRect(r, &all);
 
-    const int n = (int)SDL_arraysize(HELP);
+    collect_rows();
+    const int n = help_rows;
     const float row = 26.0f * s, head = 34.0f * s, pad = 28.0f * s, gap = 40.0f * s;
     const float title_h = 40.0f * s - (head - row); /* the first heading adds it back */
     const HelpKeys keys = {cap_font, plain_font, SDL_roundf(21.0f * s), row, s};

@@ -4,6 +4,11 @@
 /* What the shortcuts (keymap.c) and the title bar buttons do. */
 
 #include <stdbool.h>
+#include "keymap.h"
+
+/* Runs a keyboard shortcut's action (arg: see KeyBinding). False when
+ * it does not apply now (the key then goes on to the pane). */
+bool action_run(Action a, int arg);
 
 /* Ctrl+C: rich text (HTML plus plain text). Ctrl+Shift+C: plain text. */
 void action_copy_selection(bool rich);
