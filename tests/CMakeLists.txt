@@ -85,7 +85,6 @@ endforeach()
 
 # libFuzzer binaries (Clang only): -DMDV_FUZZ=ON. Best with the linux-asan
 # preset, so a bad read stops the run at once.
-option(MDV_FUZZ "Build libFuzzer targets (Clang)" OFF)
 if(MDV_FUZZ)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR "MDV_FUZZ needs Clang (CC=clang CXX=clang++)")

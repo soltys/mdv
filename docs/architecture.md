@@ -24,7 +24,8 @@ src/platform/   platform.h (platform_win32.c / platform_posix.c) watch.c
 ```
 
 Headers are included by name (`#include "view.h"`): every folder is on the
-include path, so moving a file between folders changes only CMakeLists.txt.
+include path and CMake collects the files of each folder, so moving a file
+between folders needs no other change.
 
 Only `src/app/` knows about `app`. Everything below gets what it needs
 as arguments, which is what lets the tests link `mdv_core` (every file but

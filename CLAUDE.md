@@ -77,8 +77,9 @@ and say plainly what was not run on Windows.
 Source is grouped by layer: `src/app`, `src/view`, `src/editor`,
 `src/document`, `src/diagrams`, `src/render`, `src/platform` (see
 [docs/architecture.md](docs/architecture.md#layers)). A new file goes in its
-layer's folder and in the `mdv_core` list in `CMakeLists.txt`; headers are
-included by name only.
+layer's folder (CMake picks up every .c / .h there); headers are included by
+name only. `CMakeLists.txt` is the overview (options, targets); the details
+live in `cmake/*.cmake`, listed at its top.
 
 - Key bindings: one table in `src/app/keymap.c`. A binding there feeds the
   key handler, the F1 help and `mdv --help`; `tests/unit/test_keymap.c`

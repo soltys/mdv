@@ -36,6 +36,6 @@ void test_msgpack(void)
     mp_buf_free(&b);
 
     /* 0xc1 is never used in MessagePack. */
-    const char bad[] = {(char)0xc1};
+    const char bad[] = "\xc1";
     CHECK_INT(mp_decode(bad, 1, &msg), SIZE_MAX);
 }

@@ -102,6 +102,13 @@ set(MDV_FONT_SERIF_BOLD_ITALIC "${_ss}/SourceSerif4-BoldIt.ttf")
 set(MDV_FONT_NOTO_EMOJI         "${noto_emoji_SOURCE_DIR}/NotoColorEmoji.ttf")
 set(MDV_FONT_NOTO_MATH          "${noto_math_SOURCE_DIR}/NotoSansMath-Regular.ttf")
 set(MDV_FONT_NOTO_SYMBOLS2      "${noto_symbols2_SOURCE_DIR}/NotoSansSymbols2-Regular.ttf")
+# Every embedded font: MDV_FONT_<id> is its file, ASSET_<id> its resource id
+# (src/render/asset_ids.h).
+set(MDV_FONT_IDS
+    SANS_REGULAR SANS_ITALIC SANS_MEDIUM SANS_BOLD SANS_BOLD_ITALIC SANS_LIGHT
+    ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC
+    NOTO_EMOJI NOTO_MATH NOTO_SYMBOLS2
+    SERIF_REGULAR SERIF_ITALIC SERIF_MEDIUM SERIF_BOLD SERIF_BOLD_ITALIC)
 
 foreach(_f SANS_REGULAR SANS_ITALIC SANS_MEDIUM SANS_BOLD SANS_BOLD_ITALIC SANS_LIGHT
            ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD ROBOTO_MONO_BOLD_ITALIC)
@@ -128,7 +135,6 @@ endforeach()
 # background thread where possible (the emoji font only for documents that
 # contain emoji). The original sizes go into generated/asset_sizes.h, since
 # CMake's zstd frames do not record them.
-option(MDV_COMPRESS_FONTS "Embed the fonts zstd-compressed (smaller mdv.exe)" ON)
 set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 
 # Fonts trimmed at build time by tools/font_trim.c, built here around
@@ -144,9 +150,6 @@ set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 #   src/render/colr.c paints the COLRv1 glyphs with HarfBuzz's raster library;
 #   without it, MDV_STRIP_EMOJI_COLRV1 drops the COLRv1 copy instead and
 #   plutosvg draws the SVG one (4.1 MB packed).
-option(MDV_TRIM_MONO_ICONS "Drop the Nerd Font icons from the non-Regular mono faces" ON)
-option(MDV_EMOJI_COLRV1 "Keep only Noto Color Emoji's COLRv1 copy, painted by src/render/colr.c" ON)
-option(MDV_STRIP_EMOJI_COLRV1 "Without MDV_EMOJI_COLRV1: drop the unused COLRv1 copy instead" ON)
 set(MDV_TRIMMED_FONTS "")
 set(_trims "")
 if(MDV_TRIM_MONO_ICONS)
@@ -196,10 +199,7 @@ if(_trims)
     add_custom_target(mdv_trimmed_fonts DEPENDS ${MDV_TRIMMED_FONTS})
 endif()
 set(_mdv_raw_sizes "")
-foreach(_f SANS_REGULAR SANS_ITALIC SANS_MEDIUM SANS_BOLD SANS_BOLD_ITALIC
-           SANS_LIGHT ROBOTO_MONO ROBOTO_MONO_ITALIC ROBOTO_MONO_BOLD
-           ROBOTO_MONO_BOLD_ITALIC NOTO_EMOJI NOTO_MATH NOTO_SYMBOLS2
-           SERIF_REGULAR SERIF_ITALIC SERIF_MEDIUM SERIF_BOLD SERIF_BOLD_ITALIC)
+foreach(_f IN LISTS MDV_FONT_IDS)
     if(NOT MDV_COMPRESS_FONTS)
         break()
     endif()

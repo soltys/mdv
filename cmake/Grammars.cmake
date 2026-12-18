@@ -16,7 +16,6 @@ set(MDV_GRAMMAR_LIBS "")
 #      time) whose tables are uninitialised arrays (no space in the file)
 #      and whose tree_sitter_<id>() unpacks them on first use
 #      (src/render/grammar_pack.c).
-option(MDV_PACK_GRAMMARS "Store the tree-sitter grammars' tables compressed" ON)
 
 # Writes generated/ts_<id>/parser.c: the grammar's parser.c with every
 # static const data table (parse tables, parse actions, lex modes, symbol
