@@ -55,6 +55,8 @@ include(Grammars)
 add_executable(mdv
     src/main.c
     src/app.h
+    src/autoscroll.c
+    src/autoscroll.h
     src/chrome.c
     src/chrome.h
     src/assets.c

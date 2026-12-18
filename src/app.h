@@ -3,6 +3,7 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include "autoscroll.h"
 #include "editor.h"
 #include "nvim.h"
 #include "outline.h"
@@ -112,13 +113,7 @@ typedef struct App {
     bool sel_dragged;    /* moved far enough to count as a drag */
     float press_x, press_y;
 
-    /* Middle-click autoscroll, like a browser: the preview scrolls at a
-     * speed set by how far the mouse is above / below the origin mark. */
-    bool autoscroll;
-    bool autoscroll_held;  /* the middle button is still down since it began */
-    bool autoscroll_dragged; /* ... and the mouse left the dead zone meanwhile */
-    float autoscroll_x, autoscroll_y; /* origin, window pixels */
-    Uint64 autoscroll_start, autoscroll_tick; /* SDL_GetTicksNS() */
+    Autoscroll autoscroll; /* middle-click scrolling in the preview */
 
     /* Short status message ("Copied ...") drawn over the viewer. */
     char toast[160];
