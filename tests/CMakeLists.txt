@@ -99,3 +99,19 @@ if(MDV_FUZZ)
         target_link_libraries(mdv_fuzz_${_target} PRIVATE mdv_core)
     endforeach()
 endif()
+
+# ----------------------------------------------------------------- app --
+# The real app in an offscreen window (SDL's offscreen video driver and the
+# software renderer), so it runs without a display. Not on Windows yet:
+# the title bar code (chrome.c) and the Notepad pane need a real window.
+if(NOT WIN32)
+    add_executable(mdv_app_test app/app_test.c)
+    target_include_directories(mdv_app_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(mdv_app_test PRIVATE mdv_core)
+    add_test(NAME app.smoke
+             COMMAND mdv_app_test "${CMAKE_CURRENT_SOURCE_DIR}/render/cases/page.md"
+                                  "${CMAKE_CURRENT_SOURCE_DIR}/render/cases/code.md")
+    # settings.ini goes to the build folder, not the user's.
+    set_tests_properties(app.smoke PROPERTIES LABELS app TIMEOUT 120
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home;HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home")
+endif()

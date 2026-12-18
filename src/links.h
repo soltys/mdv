@@ -40,4 +40,12 @@ bool link_is_program(const char *path);
 /* The URL schemes a link may open without asking: http, https, mailto. */
 bool link_is_safe_scheme(const char *url);
 
+/* In place: "My%20Notes.md" -> "My Notes.md". */
+void link_percent_decode(char *s);
+/* .md, .markdown, .mdown, .mkd, .mkdn (any case). */
+bool link_is_markdown(const char *path);
+/* "scheme:" in front (RFC 3986: a letter, then letters, digits, + - .).
+ * One letter is a drive ("C:/notes.md"), not a scheme. */
+bool link_has_scheme(const char *u);
+
 #endif

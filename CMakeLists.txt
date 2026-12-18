@@ -60,7 +60,26 @@ include(Grammars)
 # Everything but main() is the mdv_core library, so the tests (tests/) can
 # link the same code the app runs. mdv.exe is main.c plus mdv_core.
 add_library(mdv_core STATIC
+    src/actions.c
+    src/actions.h
+    src/app.c
     src/app.h
+    src/editpane.c
+    src/editpane.h
+    src/help.c
+    src/help.h
+    src/input.c
+    src/input.h
+    src/loader.c
+    src/loader.h
+    src/navigate.c
+    src/navigate.h
+    src/overlays.c
+    src/overlays.h
+    src/paths.c
+    src/paths.h
+    src/search.c
+    src/search.h
     src/autoscroll.c
     src/autoscroll.h
     src/chrome.c
@@ -95,6 +114,8 @@ add_library(mdv_core STATIC
     src/slug.h
     src/texmath.c
     src/texmath.h
+    src/tabbar.c
+    src/tabbar.h
     src/tabs.c
     src/tabs.h
     src/watch.c

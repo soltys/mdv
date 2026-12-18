@@ -188,3 +188,50 @@ bool link_open_in_nvim(const char *path, int line)
     return false;
 #endif
 }
+
+/* ------------------------------------------------- URLs in documents -- */
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+/* In place: "My%20Notes.md" -> "My Notes.md". */
+void link_percent_decode(char *s)
+{
+    char *w = s;
+    for (const char *r = s; *r; ++r) {
+        int hi, lo;
+        if (r[0] == '%' && (hi = hex_digit(r[1])) >= 0 && (lo = hex_digit(r[2])) >= 0) {
+            *w++ = (char)(hi * 16 + lo);
+            r += 2;
+        } else {
+            *w++ = *r;
+        }
+    }
+    *w = 0;
+}
+
+bool link_is_markdown(const char *path)
+{
+    static const char *const exts[] = {".md", ".markdown", ".mdown", ".mkd", ".mkdn"};
+    size_t n = SDL_strlen(path);
+    for (size_t i = 0; i < SDL_arraysize(exts); ++i) {
+        size_t e = SDL_strlen(exts[i]);
+        if (n > e && SDL_strcasecmp(path + n - e, exts[i]) == 0) return true;
+    }
+    return false;
+}
+
+/* "scheme:" in front (RFC 3986: a letter, then letters, digits, + - .).
+ * One letter is a drive ("C:/notes.md"), not a scheme. */
+bool link_has_scheme(const char *u)
+{
+    if (!SDL_isalpha((unsigned char)u[0])) return false;
+    size_t i = 1;
+    while (SDL_isalnum((unsigned char)u[i]) || u[i] == '+' || u[i] == '-' || u[i] == '.') ++i;
+    return u[i] == ':' && i >= 2;
+}
