@@ -1,0 +1,30 @@
+0 code line=1 autolink lang="frontmatter"
+  text "title: Front matter\nlink: https://example.com/docs"
+  span 0+5 hl=11
+  span 5+1 hl=10
+  span 7+12 hl=2
+  span 20+4 hl=11
+  span 24+1 hl=10
+  span 26+24 link hl=2 url="https://example.com/docs"
+1 code line=6 lang="c"
+  text "int main(void) { return 0; }"
+  span 0+3 hl=7
+  span 4+4 hl=6
+  span 9+4 hl=7
+  span 17+6 hl=1
+  span 24+1 hl=4
+  span 25+1 hl=10
+2 code line=10 lang="python"
+  text "def f(x):\n    return x * 2  # comment"
+  span 0+3 hl=1
+  span 4+1 hl=6
+  span 14+6 hl=1
+  span 23+1 hl=9
+  span 25+1 hl=4
+  span 28+9 hl=3
+3 code line=15
+  text "indented code"
+4 code line=17
+  text "no language"
+5 code line=21 lang="mermaid"
+  text "graph LR\n  A --> B"

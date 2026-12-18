@@ -1,0 +1,22 @@
+0 table line=1 3x3 align=lcr
+  cell 0,0 "Left"
+    span 0+4
+  cell 0,1 "Center"
+    span 0+6
+  cell 0,2 "Right"
+    span 0+5
+  cell 1,0 "a"
+    span 0+1
+  cell 1,1 "b"
+    span 0+1 bold
+  cell 1,2 "c"
+    span 0+1 code
+  cell 2,0 "pipe | inside"
+    span 0+13
+  cell 2,1 "l"
+    span 0+1 link url="x.md"
+  cell 2,2 "3"
+    span 0+1
+1 paragraph line=6
+  text "Not | a table"
+  span 0+13

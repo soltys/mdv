@@ -1,0 +1,16 @@
+0 paragraph line=1
+  text "Inline $x_1 + y^2$ and not math: $5 and $10."
+  span 0+7
+  span 7+11 math
+  span 18+26
+1 paragraph line=3 center
+  text "$$\n\\frac{a}{b} = \\sqrt{c}\n$$"
+  span 0+28 math
+2 paragraph line=7 center
+  text "$$E = mc^2$$"
+  span 0+12 math
+3 paragraph line=11
+  text "Escaped $ dollar, and $code$."
+  span 0+22
+  span 22+6 code
+  span 28+1

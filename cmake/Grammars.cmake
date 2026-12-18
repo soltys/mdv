@@ -133,6 +133,9 @@ function(_mdv_grammar_library id _src _scanner)
         target_include_directories(mdv_ts_${id} PRIVATE "${_src}" "${_gen}"
             "${CMAKE_CURRENT_SOURCE_DIR}/src")
         target_link_libraries(mdv_ts_${id} PRIVATE SDL3::Headers)
+        # The unpacker (mdv_grammar_unpack) is in mdv_core; the cycle lets
+        # single-pass linkers (GNU ld) find it after the grammar.
+        target_link_libraries(mdv_ts_${id} INTERFACE mdv_core)
         set(_targets mdv_ts_${id} mdv_ts_pack_${id})
     else()
         add_library(mdv_ts_${id} STATIC "${_src}/parser.c" ${_scanner})

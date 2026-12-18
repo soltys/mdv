@@ -1,0 +1,7 @@
+sequenceDiagram
+loop
+alt x
+else
+end
+A->>+B: x
+B-->>-A:

@@ -1,0 +1,17 @@
+0 paragraph line=1 quote=1 alert=note+title lang="  Note"
+  text "Useful information."
+  span 0+19
+1 paragraph line=4 quote=1 alert=warning+title lang="  Warning"
+  text "Careful with this."
+  span 0+13
+  span 13+4 bold
+  span 17+1
+2 paragraph line=7 quote=1 alert=warning
+  text "Second paragraph."
+  span 0+17
+3 paragraph line=9 quote=1
+  text "[!TIP] Inline title text"
+  span 0+24
+4 paragraph line=11 quote=1
+  text "Not an alert"
+  span 0+12

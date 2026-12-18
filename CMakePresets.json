@@ -46,6 +46,34 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug"
             }
+        },
+        {
+            "name": "linux",
+            "displayName": "Linux (Ninja, Debug): development and tests only",
+            "description": "Quick non-Windows build for checking and testing: mdv targets MSVC, this exists so the tests and mdv --png run on Linux (no video, offscreen only)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/linux",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "SDL_UNIX_CONSOLE_BUILD": "ON",
+                "SDL_X11": "OFF",
+                "SDL_WAYLAND": "OFF",
+                "MDV_BUILD_TOOLS": "OFF"
+            },
+            "condition": {
+                "type": "notEquals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "linux-asan",
+            "displayName": "Linux (Ninja, Debug, AddressSanitizer + UBSan)",
+            "inherits": "linux",
+            "binaryDir": "${sourceDir}/build/linux-asan",
+            "cacheVariables": {
+                "MDV_SANITIZE": "ON"
+            }
         }
     ],
     "buildPresets": [
@@ -87,6 +115,14 @@
             "environment": {
                 "CMAKE_BUILD_PARALLEL_LEVEL": "$penv{NUMBER_OF_PROCESSORS}"
             }
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux"
+        },
+        {
+            "name": "linux-asan",
+            "configurePreset": "linux-asan"
         }
     ],
     "workflowPresets": [
@@ -101,6 +137,24 @@
                 {
                     "type": "build",
                     "name": "release"
+                }
+            ]
+        },
+        {
+            "name": "test",
+            "displayName": "Configure, build Release and run the tests (Visual Studio 2026)",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "vs2026"
+                },
+                {
+                    "type": "build",
+                    "name": "release"
+                },
+                {
+                    "type": "test",
+                    "name": "default"
                 }
             ]
         },
@@ -121,6 +175,42 @@
                     "name": "nsis"
                 }
             ]
+        },
+        {
+            "name": "linux",
+            "displayName": "Configure, build and test on Linux",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "linux"
+                },
+                {
+                    "type": "build",
+                    "name": "linux"
+                },
+                {
+                    "type": "test",
+                    "name": "linux"
+                }
+            ]
+        },
+        {
+            "name": "linux-asan",
+            "displayName": "Configure, build and test on Linux with sanitizers",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "linux-asan"
+                },
+                {
+                    "type": "build",
+                    "name": "linux-asan"
+                },
+                {
+                    "type": "test",
+                    "name": "linux-asan"
+                }
+            ]
         }
     ],
     "packagePresets": [
@@ -135,6 +225,41 @@
             "configurations": [
                 "Release"
             ]
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "default",
+            "displayName": "Tests (Visual Studio, Release)",
+            "configurePreset": "vs2026",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 8
+            }
+        },
+        {
+            "name": "debug",
+            "displayName": "Tests (Visual Studio, Debug)",
+            "inherits": "default",
+            "configuration": "Debug"
+        },
+        {
+            "name": "linux",
+            "configurePreset": "linux",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 8
+            }
+        },
+        {
+            "name": "linux-asan",
+            "inherits": "linux",
+            "configurePreset": "linux-asan"
         }
     ]
 }

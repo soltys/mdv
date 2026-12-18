@@ -1,0 +1,26 @@
+0 heading h1 line=3 center
+  text "Centered title"
+  span 0+14
+1 paragraph line=9 from-html
+  text "▼ More"
+  span 0+4
+  span 4+4 bold
+2 paragraph line=12 details=1
+  text "Hidden text."
+  span 0+12
+3 paragraph line=16 from-html
+  text "Text after an anchor. Line\nbreak."
+  span 0+33
+4 heading h2 line=19 from-html
+  text "HTML heading"
+  span 0+12 bold
+5 html line=21
+  text "<table><tr><td>stays source</td></tr></table>"
+6 paragraph line=25 list=1 marker="•"
+  text "Centered title"
+  span 0+14 link url="#centered-title"
+7 paragraph line=25 list=2 marker="•"
+  text "HTML heading"
+  span 0+12 link url="#html-heading"
+anchor "custom-anchor" -> 3
+anchor "html-heading" -> 4
