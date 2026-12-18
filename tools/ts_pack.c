@@ -19,6 +19,8 @@
 #include <string.h>
 #include <zstd.h>
 
+#include "human.h"
+
 typedef struct Table {
     const char *name;
     const void *data;
@@ -76,9 +78,9 @@ int main(int argc, char **argv)
         fprintf(h, "#define MDV_TS_N_%s %zu\n", tables[i].name, tables[i].count);
     }
     if (fclose(h) != 0) { perror(argv[2]); return 1; }
-    const double pct = total ? 100.0 * (double)n / (double)total : 0.0;
-    printf("ts_pack %s: %zu tables %zu -> %zu bytes (%.1f%%)\n",
-           argv[3], ntables, total, n, pct);
+    char details[32];
+    snprintf(details, sizeof details, "%zu tables", ntables);
+    human_report("ts_pack", argv[3], total, 0, n, details);
     free(raw);
     free(packed);
     return 0;

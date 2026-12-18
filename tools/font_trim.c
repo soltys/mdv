@@ -25,6 +25,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "human.h"
+
 static int is_pua(hb_codepoint_t c)
 {
     return (c >= 0xE000 && c <= 0xF8FF) || c >= 0xF0000;
@@ -86,10 +88,13 @@ static hb_face_t *add_stand_in_svg(hb_face_t *face)
     return out;
 }
 
-/* Share of the original size that is gone, in percent. */
-static double saved(size_t before, size_t after)
+/* "C:/fonts/x.ttf" -> "x.ttf" */
+static const char *base_name(const char *path)
 {
-    return before ? 100.0 * ((double)before - (double)after) / (double)before : 0.0;
+    const char *b = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '/' || *p == '\\') b = p + 1;
+    return b;
 }
 
 int main(int argc, char **argv)
@@ -153,11 +158,15 @@ int main(int argc, char **argv)
     FILE *f = fopen(argv[2], "wb");
     if (!f || fwrite(bytes, 1, size, f) != size || fclose(f) != 0) { perror(argv[2]); return 1; }
     const unsigned orig = hb_blob_get_length(blob);
-    printf("font_trim: %s: %u -> %u bytes (%.1f%% saved), %u -> %u glyphs (%zu icons removed)",
-           argv[1], orig, len, saved(orig, len), hb_face_get_glyph_count(face),
-           hb_face_get_glyph_count(sub), dropped);
-    if (zst) printf(", zstd %zu bytes (%.1f%% saved)", size, saved(orig, size));
-    printf("\n");
+    char details[96], g1[32], g2[32], g3[32];
+    const unsigned before = hb_face_get_glyph_count(face), after = hb_face_get_glyph_count(sub);
+    if (before == after)
+        snprintf(details, sizeof details, "%s glyphs, none removed", human_count(g1, sizeof g1, after));
+    else
+        snprintf(details, sizeof details, "%s of %s glyphs kept (%s icons removed)",
+                 human_count(g1, sizeof g1, after), human_count(g2, sizeof g2, before),
+                 human_count(g3, sizeof g3, dropped));
+    human_report("font_trim", base_name(argv[1]), orig, len, zst ? size : 0, details);
     free(packed);
     hb_blob_destroy(out);
     hb_face_destroy(sub);
