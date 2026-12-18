@@ -2,15 +2,9 @@
  * Where local links and images point (see links.h).
  */
 #include "links.h"
+#include "platform.h"
 
 #include <SDL3/SDL.h>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
 
 /* Folder of doc_path, without the trailing separator; NULL if it has none. */
 static char *folder_of(const char *doc_path)
@@ -157,8 +151,6 @@ int link_line_anchor(const char *a)
 
 bool link_open_in_nvim(const char *path, int line)
 {
-#ifdef _WIN32
-    bool started = false;
     /* The path goes inside "..." on a command line: a quote in it, or a
      * backslash before the closing quote, would let the rest become more
      * Neovim arguments (+cmd runs commands). Windows file names never hold
@@ -167,26 +159,9 @@ bool link_open_in_nvim(const char *path, int line)
     if (SDL_strchr(path, '"') || (n && path[n - 1] == '\\')) return false;
     char *cmd = NULL;
     SDL_asprintf(&cmd, "nvim +%d -- \"%s\"", line, path);
-    WCHAR *wcmd = cmd ? (WCHAR *)SDL_iconv_utf8_ucs2(cmd) : NULL;
-    if (wcmd) {
-        STARTUPINFOW si;
-        SDL_zero(si);
-        si.cb = sizeof si;
-        PROCESS_INFORMATION pi;
-        started = CreateProcessW(NULL, wcmd, NULL, NULL, FALSE, CREATE_NEW_CONSOLE, NULL, NULL, &si, &pi) != 0;
-        if (started) {
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-        }
-    }
-    SDL_free(wcmd);
+    const bool started = cmd && platform_open_console(cmd);
     SDL_free(cmd);
     return started;
-#else
-    (void)path;
-    (void)line;
-    return false;
-#endif
 }
 
 /* ------------------------------------------------- URLs in documents -- */

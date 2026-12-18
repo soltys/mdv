@@ -41,20 +41,6 @@ int cli_parse(int argc, char **argv, CliOptions *out);
  * else the console mdv was started from, else (only if box is true) a
  * message box. */
 void cli_print(const char *text, bool error, bool box);
-/* Windows, first thing in main(): DLLs that are loaded later (the
- * delay-loaded ones, WinHTTP, ...) come only from System32, never from
- * the folder mdv.exe sits in (a Downloads folder may hold a planted
- * version.dll); and programs mdv starts by name (nvim) are not looked
- * for in the current folder, which is often the folder of the document.
- * Elsewhere it does nothing. */
-void cli_harden_process(void);
-
-/* Windows: mdv was started from a console (the shell waits for it) to
- * show a window. Starts a detached copy with the same command line (plus
- * the files read from stdin, as full paths) and returns true: then this
- * process should exit right away. False when there is nothing to do (no
- * console) or it failed (mdv runs as it is). */
-bool cli_detach_from_console(const CliOptions *opts);
 
 /* The same for normal output and errors together (either may be NULL):
  * on the console they are written in one go, so the shell's prompt is

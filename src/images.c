@@ -1,19 +1,8 @@
 #include "images.h"
 #include "links.h"
 #include <SDL3_image/SDL_image.h>
+#include "platform.h"
 #include "timing.h"
-
-#ifdef _WIN32
-#include <windows.h>
-#include <winhttp.h>
-#endif
-
-#ifndef MDV_VERSION
-#define MDV_VERSION "0.0.0-dev"
-#endif
-#define MDV_WIDEN2(s) L##s
-#define MDV_WIDEN(s) MDV_WIDEN2(s)
-#define MDV_VERSION_W MDV_WIDEN(MDV_VERSION)
 
 /* Remote images larger than this are not downloaded. */
 #define REMOTE_MAX_BYTES (32u * 1024u * 1024u)
@@ -32,116 +21,6 @@ static bool is_remote(const char *url, size_t n)
            (n > 8 && SDL_strncasecmp(url, "https://", 8) == 0);
 }
 
-#ifdef _WIN32
-/* Downloads `url` with WinHTTP (delay-loaded, so it costs nothing until the
- * first remote image). Runs on the image worker thread. Follows redirects,
- * uses the system proxy settings, and gives up on anything but HTTP 200. */
-static void *http_get(const char *url, size_t *out_len)
-{
-    void *result = NULL;
-    HINTERNET session = NULL, conn = NULL, req = NULL;
-    char *buf = NULL;
-    size_t len = 0, cap = 0;
-
-    int wn = MultiByteToWideChar(CP_UTF8, 0, url, -1, NULL, 0);
-    if (wn <= 0) return NULL;
-    wchar_t *wurl = SDL_malloc(sizeof(wchar_t) * (size_t)wn);
-    if (!wurl) return NULL;
-    MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, wn);
-
-    URL_COMPONENTS uc;
-    SDL_zero(uc);
-    uc.dwStructSize = sizeof(uc);
-    uc.dwHostNameLength = (DWORD)-1;
-    uc.dwUrlPathLength = (DWORD)-1;
-    uc.dwExtraInfoLength = (DWORD)-1;
-    if (!WinHttpCrackUrl(wurl, 0, 0, &uc) || !uc.lpszHostName || !uc.dwHostNameLength) goto out;
-    wchar_t host[256];
-    if (uc.dwHostNameLength >= SDL_arraysize(host)) goto out;
-    SDL_memcpy(host, uc.lpszHostName, sizeof(wchar_t) * uc.dwHostNameLength);
-    host[uc.dwHostNameLength] = 0;
-    /* Path and query are contiguous in the URL; the fragment was stripped. */
-    const wchar_t *path = uc.dwUrlPathLength ? uc.lpszUrlPath
-                        : uc.dwExtraInfoLength ? uc.lpszExtraInfo : L"/";
-
-#ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
-#define WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY 4
-#endif
-    const wchar_t *agent = L"mdv/" MDV_VERSION_W;
-    session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                          WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) /* before Windows 8.1 */
-        session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                              WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!session) goto out;
-    /* resolve, connect, send, receive (ms) */
-    WinHttpSetTimeouts(session, 10000, 10000, 15000, 30000);
-#ifdef WINHTTP_OPTION_DECOMPRESSION
-    DWORD decomp = WINHTTP_DECOMPRESSION_FLAG_ALL;
-    WinHttpSetOption(session, WINHTTP_OPTION_DECOMPRESSION, &decomp, sizeof(decomp));
-#endif
-
-    conn = WinHttpConnect(session, host, uc.nPort, 0);
-    if (!conn) goto out;
-    req = WinHttpOpenRequest(conn, L"GET", path, NULL, WINHTTP_NO_REFERER,
-                             WINHTTP_DEFAULT_ACCEPT_TYPES,
-                             uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0);
-    if (!req) goto out;
-    /* Never answer a server's sign-in challenge with the user's Windows
-     * credentials: an image URL in a document can point anywhere. */
-    DWORD autologon = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH;
-    WinHttpSetOption(req, WINHTTP_OPTION_AUTOLOGON_POLICY, &autologon, sizeof(autologon));
-    if (!WinHttpSendRequest(req, L"Accept: image/*, */*;q=0.5\r\n", (DWORD)-1L,
-                            WINHTTP_NO_REQUEST_DATA, 0, 0, 0))
-        goto out;
-    if (!WinHttpReceiveResponse(req, NULL)) goto out;
-
-    DWORD status = 0, size = sizeof(status);
-    if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX) ||
-        status != 200)
-        goto out;
-
-    for (;;) {
-        DWORD avail = 0;
-        if (!WinHttpQueryDataAvailable(req, &avail)) goto out;
-        if (avail == 0) break;
-        if (len + avail > REMOTE_MAX_BYTES) goto out;
-        if (len + avail > cap) {
-            size_t ncap = cap ? cap : 64 * 1024;
-            while (ncap < len + avail) ncap *= 2;
-            char *nb = SDL_realloc(buf, ncap);
-            if (!nb) goto out;
-            buf = nb;
-            cap = ncap;
-        }
-        DWORD got = 0;
-        if (!WinHttpReadData(req, buf + len, avail, &got)) goto out;
-        if (got == 0) break;
-        len += got;
-    }
-    if (len) {
-        result = buf;
-        buf = NULL;
-        *out_len = len;
-    }
-out:
-    if (req) WinHttpCloseHandle(req);
-    if (conn) WinHttpCloseHandle(conn);
-    if (session) WinHttpCloseHandle(session);
-    SDL_free(buf);
-    SDL_free(wurl);
-    return result;
-}
-#else
-/* Non-Windows builds are for development only: no downloader. */
-static void *http_get(const char *url, size_t *out_len)
-{
-    (void)url;
-    (void)out_len;
-    return NULL;
-}
-#endif
 
 static int SDLCALL load_main(void *arg)
 {
@@ -150,7 +29,7 @@ static int SDLCALL load_main(void *arg)
     SDL_Surface *s = NULL;
     if (job->remote) {
         size_t len = 0;
-        void *data = http_get(job->path, &len);
+        void *data = platform_http_get(job->path, REMOTE_MAX_BYTES, &len);
         TIMING_EVENT("download image %s (%u bytes)", job->path, (unsigned)len);
         if (data) {
             SDL_IOStream *io = SDL_IOFromConstMem(data, len);

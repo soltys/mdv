@@ -73,7 +73,7 @@ static void open_outputs(void)
     /* stderr redirected to a file or pipe (mdv 2> log.txt), or a console
      * mdv still shares with its shell, otherwise the console of the
      * process that started mdv, if any. The viewer started from a shell
-     * runs detached (cli_detach_from_console), so usually only the log
+     * runs detached (platform_detach_from_console), so usually only the log
      * file and the debugger get the report. */
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     DWORD type = h && h != INVALID_HANDLE_VALUE ? GetFileType(h) : FILE_TYPE_UNKNOWN;

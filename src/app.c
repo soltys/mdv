@@ -19,6 +19,7 @@
 #include <SDL3_image/SDL_image.h>
 
 #include "app.h"
+#include "platform.h"
 #include "chrome.h"
 #include "cli.h"
 #include "editpane.h"
@@ -477,7 +478,7 @@ static void app_save_settings(const Settings *loaded, const CliOptions *opts)
 
 int app_main(int argc, char **argv)
 {
-    cli_harden_process();
+    platform_harden_process();
     /* mdv [-e | --edit] [file.md ...]; --help and --version end here. */
     TIMING_INIT();
     CliOptions opts;
@@ -494,7 +495,7 @@ int app_main(int argc, char **argv)
     }
     /* Started from a shell: the viewer goes on detached from its console,
      * so the shell does not wait for the window to close. */
-    if (cli_detach_from_console(&opts)) {
+    if (platform_detach_from_console(opts.files + opts.piped_first, opts.piped_count)) {
         SDL_free(opts.files);
         return 0;
     }

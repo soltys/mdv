@@ -80,6 +80,7 @@ add_library(mdv_core STATIC
     src/overlays.h
     src/paths.c
     src/paths.h
+    src/platform.h
     src/search.c
     src/search.h
     src/autoscroll.c
@@ -169,9 +170,17 @@ add_library(mdv_core STATIC
 
 # Console subsystem (no WIN32): shells wait for mdv --png / --help and see
 # their exit code; the manifest keeps Explorer from opening a console
-# window, and the viewer detaches itself (cli_detach_from_console).
+# window, and the viewer detaches itself (platform_detach_from_console).
 add_executable(mdv src/main.c)
 target_link_libraries(mdv PRIVATE mdv_core)
+
+# The OS layer (platform.h): Win32 for the real app, POSIX for development
+# and test builds.
+if(WIN32)
+    target_sources(mdv_core PRIVATE src/platform_win32.c)
+else()
+    target_sources(mdv_core PRIVATE src/platform_posix.c)
+endif()
 
 # Neovim config for the editor pane, embedded like the fonts.
 set(MDV_NVIM_INIT "${CMAKE_CURRENT_SOURCE_DIR}/nvim/init.lua")

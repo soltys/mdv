@@ -1,14 +1,8 @@
 #include "nvim.h"
 #include "assets.h"
+#include "platform.h"
 #include "timing.h"
 
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <errno.h>
-#include <fcntl.h>
-#include <unistd.h>
-#endif
 
 static SDL_Thread *start_thread;
 static char *start_file;
@@ -63,24 +57,6 @@ static char *install_config(void)
     return path;
 }
 
-/* SDL creates the pipes non-blocking; the reader thread wants to sleep in
- * read() and writes should never be partial, so switch them to blocking. */
-static void make_blocking(SDL_IOStream *io)
-{
-    if (!io) return;
-    SDL_PropertiesID props = SDL_GetIOProperties(io);
-#ifdef _WIN32
-    HANDLE h = SDL_GetPointerProperty(props, SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, NULL);
-    if (h) {
-        DWORD mode = PIPE_READMODE_BYTE | PIPE_WAIT;
-        SetNamedPipeHandleState(h, &mode, NULL, NULL);
-    }
-#else
-    int fd = (int)SDL_GetNumberProperty(props, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1);
-    if (fd >= 0) fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
-#endif
-}
-
 /* Version of the nvim found on PATH, packed by NVIM_VERSION(); 0 = not
  * checked yet, -1 = not found. Set by the embed check or nvim_path_version. */
 static SDL_AtomicInt path_version;
@@ -98,7 +74,6 @@ void nvim_version_error(char *dst, size_t size, int version)
                  NVIM_MIN_MAJOR, NVIM_MIN_MINOR, found);
 }
 
-static long long read_some(SDL_IOStream *io, char *dst, size_t size);
 static uint32_t begin_request(Nvim *nv, MpBuf *b, const char *method, uint32_t nparams);
 
 /* Before anything else, asks the fresh nvim for nvim_get_api_info: with
@@ -125,7 +100,7 @@ static int check_api_version(Nvim *nv)
             buf = bigger;
             cap *= 2;
         }
-        long long got = read_some(nv->out, buf + len, cap - len);
+        long long got = platform_pipe_read(nv->out, buf + len, cap - len);
         if (got == 0) { SDL_Delay(1); continue; }
         if (got < 0) break; /* nvim exited */
         len += (size_t)got;
@@ -204,8 +179,8 @@ static int SDLCALL start_thread_main(void *userdata)
     }
     nv->in = SDL_GetProcessInput(nv->process);
     nv->out = SDL_GetProcessOutput(nv->process);
-    make_blocking(nv->in);
-    make_blocking(nv->out);
+    platform_pipe_blocking(nv->in);
+    platform_pipe_blocking(nv->out);
 
     nv->version = check_api_version(nv);
     TIMING_MARK("Neovim version check");
@@ -298,40 +273,6 @@ static void wake(Nvim *nv)
     SDL_PushEvent(&ev);
 }
 
-/* One read of whatever is available. SDL_ReadIO is avoided on purpose: on
- * POSIX it follows a short read with a second read() to rule out EOF, which
- * on a blocking pipe waits for nvim's *next* output, so the tail of every
- * burst (a response, the last redraw) arrived late. Returns bytes read,
- * 0 when nothing is ready, -1 on EOF or error. */
-static long long read_some(SDL_IOStream *io, char *dst, size_t size)
-{
-    SDL_PropertiesID props = SDL_GetIOProperties(io);
-#ifdef _WIN32
-    HANDLE h = SDL_GetPointerProperty(props, SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, NULL);
-    if (h) {
-        DWORD got = 0;
-        if (!ReadFile(h, dst, (DWORD)SDL_min(size, 1u << 30), &got, NULL)) {
-            return GetLastError() == ERROR_NO_DATA ? 0 : -1;
-        }
-        return got > 0 ? (long long)got : -1;
-    }
-#else
-    int fd = (int)SDL_GetNumberProperty(props, SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1);
-    if (fd >= 0) {
-        for (;;) {
-            ssize_t got = read(fd, dst, size);
-            if (got > 0) return (long long)got;
-            if (got == 0) return -1;
-            if (errno == EINTR) continue;
-            return errno == EAGAIN ? 0 : -1;
-        }
-    }
-#endif
-    size_t got = SDL_ReadIO(io, dst, size);
-    if (got > 0) return (long long)got;
-    return SDL_GetIOStatus(io) == SDL_IO_STATUS_NOT_READY ? 0 : -1;
-}
-
 static int SDLCALL reader_main(void *userdata)
 {
     Nvim *nv = userdata;
@@ -357,7 +298,7 @@ static int SDLCALL reader_main(void *userdata)
             len = early;
             early = 0;
         } else {
-            long long got = read_some(nv->out, buf + len, cap - len);
+            long long got = platform_pipe_read(nv->out, buf + len, cap - len);
             if (got == 0) { SDL_Delay(2); continue; } /* not ready (non-blocking fallback) */
             if (got < 0) break; /* EOF or error: nvim is gone */
             len += (size_t)got;
