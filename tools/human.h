@@ -36,7 +36,7 @@ static inline double human_saved(size_t before, size_t after)
 
 /* The one summary line both tools print, e.g.
  *   font_trim: NotoColorEmoji.ttf: 24.2 MB, trimmed to 4.8 MB, zstd to 2.4 MB (90% smaller), 42,352 glyphs, none removed
- *   ts_pack: markdown: 1.2 MB, zstd to 48 KB (96% smaller), 34 tables
+ *   ts_pack: markdown: 222 KB, zstd to 18 KB (92% smaller)
  * trimmed / zstd of 0 leave that step out; the percentage compares the
  * original with the last size. */
 static inline void human_report(const char *tool, const char *subject, size_t original,
