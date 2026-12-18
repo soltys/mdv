@@ -57,6 +57,7 @@ Notepad-style editor in the same place (and says which version it found).
 | `Ctrl+wheel`, `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom the preview in / out / back to 100% (50% to 300%) |
 | `Ctrl+Shift+=` / `Ctrl+Shift+-` / `Ctrl+Shift+0` | Preview text size, 10 to 32 px / back to 16 px; zoom multiplies it, remembered between runs |
 | `j` / `k`, `Ctrl+d` / `Ctrl+u`, `Ctrl+b`, `gg` / `G` | Vim-style scrolling in the preview; counts work (`5j`, `42G` jumps to source line 42) |
+| Middle click (not on a link) | Autoscroll, like a browser: a round mark stays where you clicked and the preview scrolls up or down while the mouse is above or below it, faster the farther away. Click, press a key or turn the wheel to stop; hold the middle button and drag to scroll only until you let go |
 | `Shift`+wheel, horizontal wheel / touchpad | Scroll the code block under the mouse sideways when its lines are wider than the box (a thin bar at its bottom shows where you are) |
 | `Ctrl+F`, `/` or `?`, then `n` / `N` or `F3` / `Shift+F3` | Search the preview forward / backward (Enter keeps the match, Esc cancels), then jump between matches. The search bar shows which match is selected and how many there are ("3 of 12"); `n` / `N` show it in a toast. Every match is tinted yellow, the selected one blue; `Esc` in the preview stops the tint |
 

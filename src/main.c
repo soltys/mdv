@@ -764,6 +764,7 @@ static const char *const HELP[][2] = {
     {"[g][g] / [G]", "Start / end (42G: source line 42)"},
     {"[Shift]+wheel", "Scroll a wide code block sideways"},
     {"Scroll bar", "Drag the thumb, click above / below for a page"},
+    {"Middle click", "Autoscroll: move the mouse up / down, click to stop"},
     {NULL, "Search"},
     {"[Ctrl]+[F], [/], [?]", "Search (? searches backward)"},
     {"[n] / [N], [F3] / [Shift]+[F3]", "Next / previous match"},
@@ -1196,6 +1197,8 @@ static void draw_tooltip(SDL_Renderer *r)
     TTF_DestroyText(t);
 }
 
+static void draw_autoscroll(SDL_Renderer *r);
+
 static void render(void)
 {
 #if MDV_TIMING
@@ -1259,6 +1262,7 @@ static void render(void)
     draw_tabs(r);
     draw_search_bar(r);
     draw_link_status(r);
+    draw_autoscroll(r);
     draw_help(r);
     draw_toast(r);
     draw_tooltip(r);
@@ -1896,17 +1900,19 @@ static void editor_mouse(const char *button, const char *action, float x, float 
     nvim_input_mouse(&app.nvim, button, action, mouse_mods(), row, col);
 }
 
+static void set_cursor(SDL_SystemCursor id)
+{
+    static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT];
+    static int current = -1;
+    if ((int)id == current) return;
+    if (!cursors[id]) cursors[id] = SDL_CreateSystemCursor(id);
+    SDL_SetCursor(cursors[id]);
+    current = (int)id;
+}
+
 static void set_hand_cursor(bool hand)
 {
-    static SDL_Cursor *pointer, *arrow;
-    static bool current;
-    if (hand == current) return;
-    if (!pointer) {
-        pointer = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
-        arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
-    }
-    SDL_SetCursor(hand ? pointer : arrow);
-    current = hand;
+    set_cursor(hand ? SDL_SYSTEM_CURSOR_POINTER : SDL_SYSTEM_CURSOR_DEFAULT);
 }
 
 static void percent_decode(char *s);
@@ -1931,8 +1937,14 @@ static void set_hover_url(const char *url, size_t len)
 
 /* Mouse at window pixel (x, y): the copy button of the code block under it
  * and the hand cursor over links and that button. */
+static void autoscroll_cursor(void);
+
 static void viewer_hover(float x, float y)
 {
+    if (app.autoscroll) { /* no buttons, links or URL while it scrolls */
+        autoscroll_cursor();
+        return;
+    }
     bool inside = viewer_visible() && !app.show_help && in_rect(&app.viewer_rect, x, y);
     float vx = x - app.viewer_rect.x, vy = y - app.viewer_rect.y;
     if (view_hover(&app.view, inside ? vx : -1, vy)) app.dirty = true;
@@ -2877,8 +2889,200 @@ static void save_settings(const Settings *loaded, const CliOptions *opts)
     settings_save(&st);
 }
 
+/* ------------------------------------------------------- autoscroll -- */
+
+/* Middle click in the preview, like a browser: a mark stays where it was
+ * clicked and the page scrolls up or down while the mouse is above or
+ * below it, faster the farther away. Released after a drag, the middle
+ * button ends it; after a plain click it lasts until the next click, key
+ * or wheel turn. */
+
+#define AUTOSCROLL_DEAD 15.0f /* points around the mark that do not scroll */
+
+/* The mouse in window pixels, also when it is outside the window. */
+static void autoscroll_mouse(float *x, float *y)
+{
+    if (SDL_GetMouseFocus() == app.window) {
+        SDL_GetMouseState(x, y);
+    } else {
+        int wx = 0, wy = 0;
+        SDL_GetGlobalMouseState(x, y);
+        SDL_GetWindowPosition(app.window, &wx, &wy);
+        *x -= (float)wx;
+        *y -= (float)wy;
+    }
+    to_pixels(x, y);
+}
+
+/* Mouse distance from the mark, in points: negative above it. */
+static float autoscroll_offset(void)
+{
+    float x, y;
+    autoscroll_mouse(&x, &y);
+    return (y - app.autoscroll_y) / display_scale();
+}
+
+static void autoscroll_cursor(void)
+{
+    const float d = autoscroll_offset();
+    set_cursor(d < -AUTOSCROLL_DEAD ? SDL_SYSTEM_CURSOR_N_RESIZE
+             : d > AUTOSCROLL_DEAD  ? SDL_SYSTEM_CURSOR_S_RESIZE
+                                    : SDL_SYSTEM_CURSOR_NS_RESIZE);
+}
+
+static bool autoscroll_start(float x, float y)
+{
+    View *v = &app.view;
+    if (!v->doc || v->doc->error || v->doc->block_count == 0) return false;
+    /* Nothing to scroll: a browser shows no mark either. */
+    if (v->content_height <= v->height + 1 && !view_layout_pending(v)) return false;
+    app.autoscroll = true;
+    app.autoscroll_held = true;
+    app.autoscroll_dragged = false;
+    app.autoscroll_x = x;
+    app.autoscroll_y = y;
+    app.autoscroll_start = app.autoscroll_tick = SDL_GetTicksNS();
+    view_hover(v, -1, 0); /* no copy button while scrolling */
+    set_hover_url(NULL, 0);
+    autoscroll_cursor();
+    app.dirty = true;
+    return true;
+}
+
+static void autoscroll_stop(void)
+{
+    if (!app.autoscroll) return;
+    app.autoscroll = false;
+    app.autoscroll_held = false;
+    set_cursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    app.dirty = true;
+    float x, y;
+    autoscroll_mouse(&x, &y);
+    viewer_hover(x, y); /* the hand again over a link */
+}
+
+/* Called every frame while it is on: scroll by speed * elapsed time. */
+static void autoscroll_step(void)
+{
+    if (!viewer_visible() || !app.view.doc || app.show_help) {
+        autoscroll_stop();
+        return;
+    }
+    const Uint64 now = SDL_GetTicksNS();
+    float dt = (float)(now - app.autoscroll_tick) / 1e9f;
+    app.autoscroll_tick = now;
+    if (dt > 0.05f) dt = 0.05f; /* after a stall, no sudden jump */
+    const float d = autoscroll_offset();
+    const float a = SDL_fabsf(d) - AUTOSCROLL_DEAD;
+    if (a > 0 && app.autoscroll_held) app.autoscroll_dragged = true;
+    autoscroll_cursor();
+    if (a <= 0) return;
+    /* Points per second: gentle near the mark, quick far from it. */
+    const float speed = a * 4.0f + a * a * 0.015f;
+    const float before = app.view.scroll;
+    view_scroll_by(&app.view, (d < 0 ? -speed : speed) * dt * display_scale());
+    if (app.view.scroll != before) {
+        app.viewer_scrolled = true;
+        app.dirty = true;
+    }
+}
+
+/* Input while it is on. Returns true when the event is used up. */
+static bool autoscroll_event(const SDL_Event *e)
+{
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_MOUSE_WHEEL:
+        autoscroll_stop();
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        /* Any click ends it, and only that. */
+        autoscroll_stop();
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (e->button.button == SDL_BUTTON_MIDDLE && app.autoscroll_held) {
+            app.autoscroll_held = false;
+            /* Held and dragged: scrolling ends with the release. */
+            if (app.autoscroll_dragged) autoscroll_stop();
+        }
+        return true;
+    case SDL_EVENT_MOUSE_MOTION:
+        autoscroll_cursor();
+        return true;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        autoscroll_stop();
+        return false;
+    default:
+        return false;
+    }
+}
+
+/* The mark at the origin: a round badge with arrows up and down. */
+static void draw_autoscroll(SDL_Renderer *r)
+{
+    if (!app.autoscroll) return;
+    const Theme *th = &app.view.theme;
+    const float s = display_scale();
+    const float cx = SDL_floorf(app.autoscroll_x) + 0.5f, cy = SDL_floorf(app.autoscroll_y) + 0.5f;
+    const float rad = 15.0f * s, edge = SDL_max(1.0f, SDL_floorf(s));
+    enum { SEG = 40 };
+    SDL_Vertex vtx[2 * (SEG + 1) + 9];
+    int idx[6 * SEG + 9];
+    SDL_FColor ring = {th->muted.r / 255.0f, th->muted.g / 255.0f, th->muted.b / 255.0f, 0.9f};
+    SDL_FColor fill = {th->bg.r / 255.0f, th->bg.g / 255.0f, th->bg.b / 255.0f, 0.92f};
+    SDL_FColor ink = {th->text.r / 255.0f, th->text.g / 255.0f, th->text.b / 255.0f, 0.85f};
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+
+    /* Disc: a fan around the centre (vertex 0), then the ring outside it. */
+    int nv = 0, ni = 0;
+    vtx[nv++] = (SDL_Vertex){{cx, cy}, fill, {0, 0}};
+    for (int i = 0; i <= SEG; ++i) {
+        const float t = (float)i * 2.0f * SDL_PI_F / SEG;
+        vtx[nv++] = (SDL_Vertex){{cx + SDL_cosf(t) * (rad - edge), cy + SDL_sinf(t) * (rad - edge)}, fill, {0, 0}};
+    }
+    for (int i = 0; i < SEG; ++i) {
+        idx[ni++] = 0;
+        idx[ni++] = 1 + i;
+        idx[ni++] = 2 + i;
+    }
+    SDL_RenderGeometry(r, NULL, vtx, nv, idx, ni);
+
+    nv = ni = 0;
+    for (int i = 0; i <= SEG; ++i) {
+        const float t = (float)i * 2.0f * SDL_PI_F / SEG, c = SDL_cosf(t), sn = SDL_sinf(t);
+        vtx[nv++] = (SDL_Vertex){{cx + c * (rad - edge), cy + sn * (rad - edge)}, ring, {0, 0}};
+        vtx[nv++] = (SDL_Vertex){{cx + c * rad, cy + sn * rad}, ring, {0, 0}};
+    }
+    for (int i = 0; i < SEG; ++i) {
+        const int a = 2 * i;
+        idx[ni++] = a; idx[ni++] = a + 1; idx[ni++] = a + 2;
+        idx[ni++] = a + 1; idx[ni++] = a + 3; idx[ni++] = a + 2;
+    }
+    SDL_RenderGeometry(r, NULL, vtx, nv, idx, ni);
+
+    /* Arrows (the one in the scrolling direction stronger) and a dot. */
+    const float d = autoscroll_offset();
+    const float aw = 5.0f * s, ah = 5.0f * s, gap = 4.0f * s, dot = 1.6f * s;
+    SDL_FColor up = ink, down = ink;
+    if (d < -AUTOSCROLL_DEAD) down.a = 0.35f;
+    else if (d > AUTOSCROLL_DEAD) up.a = 0.35f;
+    nv = ni = 0;
+    vtx[nv++] = (SDL_Vertex){{cx, cy - gap - ah}, up, {0, 0}};
+    vtx[nv++] = (SDL_Vertex){{cx - aw, cy - gap}, up, {0, 0}};
+    vtx[nv++] = (SDL_Vertex){{cx + aw, cy - gap}, up, {0, 0}};
+    vtx[nv++] = (SDL_Vertex){{cx, cy + gap + ah}, down, {0, 0}};
+    vtx[nv++] = (SDL_Vertex){{cx + aw, cy + gap}, down, {0, 0}};
+    vtx[nv++] = (SDL_Vertex){{cx - aw, cy + gap}, down, {0, 0}};
+    for (int i = 0; i < 6; ++i) idx[ni++] = i;
+    SDL_RenderGeometry(r, NULL, vtx, nv, idx, ni);
+    SDL_FRect sq = {cx - dot, cy - dot, 2 * dot, 2 * dot};
+    SDL_SetRenderDrawColorFloat(r, ink.r, ink.g, ink.b, ink.a);
+    SDL_RenderFillRect(r, &sq);
+}
+
 static bool handle_event(const SDL_Event *e)
 {
+    if (app.autoscroll && autoscroll_event(e)) return true;
     switch (e->type) {
     case SDL_EVENT_QUIT:
         request_quit();
@@ -3092,6 +3296,14 @@ static bool handle_event(const SDL_Event *e)
             size_t len;
             if (view_link_at(&app.view, vx, vy, &url, &len)) {
                 open_link(url, len, true);
+                break;
+            }
+            /* Elsewhere: scroll by moving the mouse (autoscroll). */
+            if (!app.selecting && !app.view.scrollbar_drag && autoscroll_start(x, y)) {
+                if (app.focus != PANE_VIEWER) {
+                    app.focus = PANE_VIEWER;
+                    relayout();
+                }
                 break;
             }
         }
@@ -3523,6 +3735,12 @@ int main(int argc, char **argv)
     bool running = true;
     while (running) {
         SDL_Event e;
+        if (app.autoscroll) {
+            /* Middle-click scrolling: a step per frame (vsync paces it). */
+            autoscroll_step();
+            if (app.viewer_scrolled) sync_editor_to_viewer();
+            if (app.dirty) render();
+        }
         if (app.fonts_ok && view_layout_pending(&app.view)) {
             /* Lay out the rest of a long document while idle, in small
              * slices so input stays responsive. */
@@ -3540,6 +3758,8 @@ int main(int argc, char **argv)
 #endif
                 continue;
             }
+        } else if (app.autoscroll) {
+            if (!SDL_WaitEventTimeout(&e, 4)) continue;
         } else if (!SDL_WaitEvent(&e)) {
             break;
         }
