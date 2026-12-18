@@ -1,4 +1,4 @@
-/* MessagePack for Neovim's RPC (src/msgpack.c): write, then read back. */
+/* MessagePack for Neovim's RPC (src/editor/msgpack.c): write, then read back. */
 #include "test.h"
 #include "msgpack.h"
 

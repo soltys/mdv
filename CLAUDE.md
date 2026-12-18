@@ -62,24 +62,30 @@ mingw-w64 (`apt install gcc-mingw-w64-x86-64`), for example:
 
 ```
 D=build/linux/_deps
-x86_64-w64-mingw32-gcc -std=c11 -fsyntax-only -DMDV_VERSION='"0"' -Isrc \
+x86_64-w64-mingw32-gcc -std=c11 -fsyntax-only -DMDV_VERSION='"0"' $(printf -- '-I%s ' src/*/) \
   -Ibuild/linux/generated -I$D/sdl3-src/include -I$D/sdl3_ttf-src/include \
   -I$D/sdl3_image-src/include -I$D/tree_sitter-src/include \
   -I$D/sdl3_ttf-src/external/harfbuzz/src \
   -I$D/sdl3_ttf-src/external/freetype/include -I$D/zstd-src/lib \
-  src/platform_win32.c src/chrome.c
+  src/platform/platform_win32.c src/view/chrome.c
 ```
 
 and say plainly what was not run on Windows.
 
 ## Where things go
 
-- Key bindings: one table in `src/keymap.c`. A binding there feeds the
+Source is grouped by layer: `src/app`, `src/view`, `src/editor`,
+`src/document`, `src/diagrams`, `src/render`, `src/platform` (see
+[docs/architecture.md](docs/architecture.md#layers)). A new file goes in its
+layer's folder and in the `mdv_core` list in `CMakeLists.txt`; headers are
+included by name only.
+
+- Key bindings: one table in `src/app/keymap.c`. A binding there feeds the
   key handler, the F1 help and `mdv --help`; `tests/unit/test_keymap.c`
   checks that every bound action is documented and that no two bindings
   clash. New actions go in the `Action` enum (`keymap.h`) and
   `action_run()` (`actions.c`).
-- Operating system calls go behind `src/platform.h` (Win32 side in
+- Operating system calls go behind `src/platform/platform.h` (Win32 side in
   `platform_win32.c`, development stubs in `platform_posix.c`), not as
   `#ifdef _WIN32` in feature code.
 - Parsing: `document.c` builds blocks and spans; `html.c` holds pure HTML
@@ -91,5 +97,5 @@ and say plainly what was not run on Windows.
   each have their own file (see the comment at the top of `app.h`).
 
 When a user-visible feature or shortcut changes, update together:
-`src/keymap.c` (if it is a key), `src/cli.c` (`HELP_HEAD` / `HELP_TAIL` for
+`src/app/keymap.c` (if it is a key), `src/app/cli.c` (`HELP_HEAD` / `HELP_TAIL` for
 options), `README.md`, `docs/features.md` and `skills/mdv/SKILL.md`.

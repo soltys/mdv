@@ -31,7 +31,7 @@
    `-DMDV_PACK_GRAMMARS=OFF` links the grammars as they are.
 6. Noto Color Emoji is embedded in its COLRv1 form only (4.8 MB, 2.4 MB
    packed): the build drops its SVG copy of every emoji and mdv paints the
-   COLRv1 glyphs itself with HarfBuzz's raster library (`src/colr.c`,
+   COLRv1 glyphs itself with HarfBuzz's raster library (`src/render/colr.c`,
    through FreeType's SVG hooks), which also opens and draws faster than
    parsing SVG. `-DMDV_EMOJI_COLRV1=OFF` keeps the SVG copy instead
    (plutosvg). The font is unpacked only for documents that contain

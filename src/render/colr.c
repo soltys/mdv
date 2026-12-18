@@ -10,7 +10,7 @@
  * and paint the glyph from the COLR table with hb-raster; real SVG glyphs
  * (none in mdv's fonts today) still go to plutosvg.
  *
- * The font's bytes come from mdv_colr_register() (src/fonts.c, when the
+ * The font's bytes come from mdv_colr_register() (src/render/fonts.c, when the
  * emoji font is unpacked): FreeType's face reads it through a stream, and
  * one HarfBuzz font over the same bytes serves every size. */
 #include "colr.h"

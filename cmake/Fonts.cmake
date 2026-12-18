@@ -124,7 +124,7 @@ endforeach()
 # mdv.exe is quicker for Windows to map and, above all, for antivirus to scan:
 # Defender reads the whole file on the first run of every new build, and it
 # looks inside embedded fonts. CMake compresses them itself, once, at
-# configure time; src/assets.c unpacks each font on first use, on a
+# configure time; src/render/assets.c unpacks each font on first use, on a
 # background thread where possible (the emoji font only for documents that
 # contain emoji). The original sizes go into generated/asset_sizes.h, since
 # CMake's zstd frames do not record them.
@@ -137,15 +137,15 @@ set(_mdv_pack_dir "${CMAKE_CURRENT_BINARY_DIR}/packed-fonts")
 # - MDV_TRIM_MONO_ICONS: the Italic, Bold and Bold Italic mono faces lose
 #   their ~10,000 Nerd Font icons (about 1.2 MB each, packed); every code
 #   point outside the Private Use Areas stays. Only Regular keeps the icons,
-#   and src/fonts.c makes it the first fallback of the other three faces,
+#   and src/render/fonts.c makes it the first fallback of the other three faces,
 #   so icons in bold or italic code still show.
 # - Noto Color Emoji holds every emoji twice, as SVG and as COLRv1. With
 #   MDV_EMOJI_COLRV1 (default) the SVG copy goes (6.6 -> ~2.4 MB packed) and
-#   src/colr.c paints the COLRv1 glyphs with HarfBuzz's raster library;
+#   src/render/colr.c paints the COLRv1 glyphs with HarfBuzz's raster library;
 #   without it, MDV_STRIP_EMOJI_COLRV1 drops the COLRv1 copy instead and
 #   plutosvg draws the SVG one (4.1 MB packed).
 option(MDV_TRIM_MONO_ICONS "Drop the Nerd Font icons from the non-Regular mono faces" ON)
-option(MDV_EMOJI_COLRV1 "Keep only Noto Color Emoji's COLRv1 copy, painted by src/colr.c" ON)
+option(MDV_EMOJI_COLRV1 "Keep only Noto Color Emoji's COLRv1 copy, painted by src/render/colr.c" ON)
 option(MDV_STRIP_EMOJI_COLRV1 "Without MDV_EMOJI_COLRV1: drop the unused COLRv1 copy instead" ON)
 set(MDV_TRIMMED_FONTS "")
 set(_trims "")

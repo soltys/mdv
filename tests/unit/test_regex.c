@@ -1,4 +1,4 @@
-/* The #match? regex subset (src/regex.c). */
+/* The #match? regex subset (src/document/regex.c). */
 #include "test.h"
 #include "regex.h"
 

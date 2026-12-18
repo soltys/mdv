@@ -15,7 +15,7 @@ const TSLanguage *tree_sitter_markdown(void);
 const TSLanguage *tree_sitter_markdown_inline(void);
 
 /* The Markdown grammars' parse tables are stored zstd-compressed and
- * unpacked on first use (src/grammar_pack.c). The first document load
+ * unpacked on first use (src/render/grammar_pack.c). The first document load
  * unpacks the inline grammar on a thread of its own while the block grammar is
  * unpacked and parses on the loader thread. */
 static int SDLCALL unpack_inline_grammar(void *unused)

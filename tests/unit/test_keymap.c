@@ -1,4 +1,4 @@
-/* The shortcut tables (src/keymap.c): every bound action is explained in
+/* The shortcut tables (src/app/keymap.c): every bound action is explained in
  * the help, no key is bound twice for the same situation, and lookups
  * respect focus and modifiers. */
 #include "test.h"

@@ -6,7 +6,7 @@
  * Default (Roboto Mono Nerd Font faces): every code point outside the
  * Private Use Areas (U+E000-F8FF and planes 15-16, where Nerd Fonts puts
  * its ~10,000 icons) is kept, with all tables, layout features and hinting
- * instructions. Only the Regular face keeps its icons: src/fonts.c makes it
+ * instructions. Only the Regular face keeps its icons: src/render/fonts.c makes it
  * the first fallback of the Italic, Bold and Bold Italic faces, so an icon
  * in bold code still shows, one cell wide.
  *
@@ -18,7 +18,7 @@
  * --keep-only-colrv1 (Noto Color Emoji, the other way round): the SVG copy goes and
  * a stand-in SVG table takes its place, in which every glyph with COLRv1
  * paint points to one empty document starting with <svg id="mdv-colrv1".
- * FreeType then sends those glyphs to mdv's SVG hooks (src/colr.c), which
+ * FreeType then sends those glyphs to mdv's SVG hooks (src/render/colr.c), which
  * paint them from the COLR table with HarfBuzz's raster library. */
 #include <hb.h>
 #include <hb-subset.h>
@@ -43,7 +43,7 @@ static void put32(unsigned char *p, unsigned long v)
 
 /* A copy of face with a stand-in SVG table: one record per run of glyphs
  * that have COLRv1 paint, all pointing to the same tiny document (see
- * src/colr.c). NULL if the font has no COLRv1 glyphs. */
+ * src/render/colr.c). NULL if the font has no COLRv1 glyphs. */
 static hb_face_t *add_stand_in_svg(hb_face_t *face)
 {
     static const char doc[] = "<svg id=\"mdv-colrv1\" xmlns=\"http://www.w3.org/2000/svg\"/>";
@@ -155,7 +155,7 @@ int main(int argc, char **argv)
         packed = malloc(cap);
         if (!packed) return 1;
         /* ZSTD_compress records the original size in the frame, which
-         * src/assets.c reads (CMake's frames for the other fonts don't). */
+         * src/render/assets.c reads (CMake's frames for the other fonts don't). */
         size = ZSTD_compress(packed, cap, data, len, 19);
         if (ZSTD_isError(size)) { fprintf(stderr, "font_trim: %s\n", ZSTD_getErrorName(size)); return 1; }
         bytes = packed;

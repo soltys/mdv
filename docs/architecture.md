@@ -6,20 +6,27 @@ detail see [startup.md](startup.md).
 
 ## Layers
 
+Each layer is a folder under `src/`:
+
 ```
-main.c            int main() -> app_main()
-app layer         app.c input.c actions.c tabs.c loader.c editpane.c
-                  navigate.c search.c help.c overlays.c keymap.c
-                  (share the global `App app`, see app.h)
-widgets           view*.c  editor.c  notepad.c  tabbar.c  outline.c  chrome.c
-model             document.c html.c autolink.c highlight.c texmath.c
-                  mermaid_*.c  slug.c  links.c
-resources         fonts.c text.c colr.c emoji.c images.c assets.c grammar_pack.c
-outside world     platform.h (platform_win32.c / platform_posix.c), nvim.c
-                  msgpack.c watch.c clipboard.c settings.c cli.c userpath.c
+src/app/        main.c app.c input.c actions.c keymap.c tabs.c loader.c
+                editpane.c navigate.c search.c help.c overlays.c autoscroll.c
+                cli.c settings.c export.c paths.c
+                (share the global `App app`, see app.h)
+src/view/       view*.c tabbar.c outline.c chrome.c theme.h   (widgets)
+src/editor/     editor.c nvim.c msgpack.c notepad.c          (editor pane)
+src/document/   document.c html.c autolink.c highlight.c regex.c slug.c links.c
+src/diagrams/   mermaid_*.c diagram.c
+src/render/     fonts.c text.c colr.c emoji.c texmath.c images.c assets.c
+                grammar_pack.c                               (fonts, glyphs, images)
+src/platform/   platform.h (platform_win32.c / platform_posix.c) watch.c
+                clipboard.c userpath.c timing.c version.c
 ```
 
-Only the app layer knows about `app`. Everything below gets what it needs
+Headers are included by name (`#include "view.h"`): every folder is on the
+include path, so moving a file between folders changes only CMakeLists.txt.
+
+Only `src/app/` knows about `app`. Everything below gets what it needs
 as arguments, which is what lets the tests link `mdv_core` (every file but
 `main.c`) and drive the parser, the layout and the renderer without a
 window.

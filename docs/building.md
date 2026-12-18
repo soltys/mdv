@@ -109,7 +109,7 @@ in `~\.copilot\skills\mdv`, which tells Copilot to show Markdown in mdv.
 Uninstall from Settings > Apps.
 
 The PATH entry is written by mdv.exe itself (`mdv --path-add`, and
-`--path-remove` on uninstall; `src/userpath.c`), because NSIS strings stop at
+`--path-remove` on uninstall; `src/platform/userpath.c`), because NSIS strings stop at
 1024 characters and longer PATHs used to be skipped. A portable copy can use
 the same options. The installer also cleans up older installs: the pre-rename
 `md` (in `%LOCALAPPDATA%\Programs\md`, via its own uninstaller) and an mdv in

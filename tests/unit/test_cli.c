@@ -1,4 +1,4 @@
-/* Command line parsing (src/cli.c). Every case names a FILE, so cli_parse
+/* Command line parsing (src/app/cli.c). Every case names a FILE, so cli_parse
  * never reads file names from stdin. */
 #include "test.h"
 #include "cli.h"

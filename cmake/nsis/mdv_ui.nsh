@@ -16,7 +16,7 @@
 !include "nsDialogs.nsh"
 !include "WinMessages.nsh"
 
-; Colours, from mdv's src/theme.h (THEME_DARK / THEME_LIGHT). SetCtlColors
+; Colours, from mdv's src/view/theme.h (THEME_DARK / THEME_LIGHT). SetCtlColors
 ; takes them at compile time, so every use picks one of the two sets.
 !define D_BG     0D1117
 !define D_SURF   161B22 ; mdv's title bar (code_bg)

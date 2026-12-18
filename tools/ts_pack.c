@@ -10,7 +10,7 @@
  * cmake/Grammars.cmake found in it. mdv.exe compiles an edited copy of
  * parser.c in which these tables are empty (no space in the file) and are
  * filled from the packed bytes the first time the grammar is used: see
- * cmake/Grammars.cmake and src/grammar_pack.c. The tables are mostly zeros,
+ * cmake/Grammars.cmake and src/render/grammar_pack.c. The tables are mostly zeros,
  * so ~23 MB of mdv.exe become about 1 MB. */
 #include MDV_PARSER_C
 

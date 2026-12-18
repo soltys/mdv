@@ -60,126 +60,137 @@ include(Grammars)
 # Everything but main() is the mdv_core library, so the tests (tests/) can
 # link the same code the app runs. mdv.exe is main.c plus mdv_core.
 add_library(mdv_core STATIC
-    src/actions.c
-    src/actions.h
-    src/app.c
-    src/app.h
-    src/editpane.c
-    src/editpane.h
-    src/help.c
-    src/help.h
-    src/input.c
-    src/input.h
-    src/keymap.c
-    src/keymap.h
-    src/loader.c
-    src/loader.h
-    src/navigate.c
-    src/navigate.h
-    src/overlays.c
-    src/overlays.h
-    src/paths.c
-    src/paths.h
-    src/platform.h
-    src/search.c
-    src/search.h
-    src/autoscroll.c
-    src/autoscroll.h
-    src/chrome.c
-    src/chrome.h
-    src/assets.c
-    src/assets.h
-    src/asset_ids.h
-    src/fonts.c
-    src/colr.c
-    src/colr.h
-    src/fonts.h
-    src/text.c
-    src/text.h
-    src/document.c
-    src/document.h
-    src/document_internal.h
-    src/autolink.c
-    src/autolink.h
-    src/html.c
-    src/html.h
-    src/view.c
-    src/view.h
-    src/view_copy.c
-    src/view_draw.c
-    src/view_internal.h
-    src/view_select.c
-    src/diagram.c
-    src/diagram.h
-    src/mermaid_model.h
-    src/mermaid_parse.c
-    src/mermaid_parse.h
-    src/mermaid_layout.c
-    src/mermaid_layout.h
-    src/mermaid_render.c
-    src/mermaid_render.h
-    src/outline.c
-    src/outline.h
-    src/slug.c
-    src/links.c
-    src/links.h
-    src/slug.h
-    src/texmath.c
-    src/texmath.h
-    src/tabbar.c
-    src/tabbar.h
-    src/tabs.c
-    src/tabs.h
-    src/watch.c
-    src/watch.h
-    src/notepad.c
-    src/notepad.h
-    src/theme.h
-    src/nvim.c
-    src/nvim.h
-    src/msgpack.c
-    src/msgpack.h
-    src/editor.c
-    src/editor.h
-    src/cli.c
-    src/cli.h
-    src/userpath.c
-    src/userpath.h
-    src/settings.c
-    src/settings.h
-    src/export.c
-    src/export.h
-    src/clipboard.c
-    src/clipboard.h
-    src/emoji.c
-    src/emoji.h
-    src/images.c
-    src/images.h
-    src/grammar_pack.c
-    src/grammar_pack.h
-    src/highlight.c
-    src/highlight.h
-    src/regex.c
-    src/regex.h
-    src/timing.c
-    src/timing.h
-    src/version.c
-    src/version.h
+    # src/app
+    src/app/actions.c
+    src/app/actions.h
+    src/app/app.c
+    src/app/app.h
+    src/app/autoscroll.c
+    src/app/autoscroll.h
+    src/app/cli.c
+    src/app/cli.h
+    src/app/editpane.c
+    src/app/editpane.h
+    src/app/export.c
+    src/app/export.h
+    src/app/help.c
+    src/app/help.h
+    src/app/input.c
+    src/app/input.h
+    src/app/keymap.c
+    src/app/keymap.h
+    src/app/loader.c
+    src/app/loader.h
+    src/app/navigate.c
+    src/app/navigate.h
+    src/app/overlays.c
+    src/app/overlays.h
+    src/app/paths.c
+    src/app/paths.h
+    src/app/search.c
+    src/app/search.h
+    src/app/settings.c
+    src/app/settings.h
+    src/app/tabs.c
+    src/app/tabs.h
+    # src/view
+    src/view/chrome.c
+    src/view/chrome.h
+    src/view/outline.c
+    src/view/outline.h
+    src/view/tabbar.c
+    src/view/tabbar.h
+    src/view/theme.h
+    src/view/view.c
+    src/view/view.h
+    src/view/view_copy.c
+    src/view/view_draw.c
+    src/view/view_internal.h
+    src/view/view_select.c
+    # src/document
+    src/document/autolink.c
+    src/document/autolink.h
+    src/document/document.c
+    src/document/document.h
+    src/document/document_internal.h
+    src/document/highlight.c
+    src/document/highlight.h
+    src/document/html.c
+    src/document/html.h
+    src/document/links.c
+    src/document/links.h
+    src/document/regex.c
+    src/document/regex.h
+    src/document/slug.c
+    src/document/slug.h
+    # src/diagrams
+    src/diagrams/diagram.c
+    src/diagrams/diagram.h
+    src/diagrams/mermaid_layout.c
+    src/diagrams/mermaid_layout.h
+    src/diagrams/mermaid_model.h
+    src/diagrams/mermaid_parse.c
+    src/diagrams/mermaid_parse.h
+    src/diagrams/mermaid_render.c
+    src/diagrams/mermaid_render.h
+    # src/render
+    src/render/asset_ids.h
+    src/render/assets.c
+    src/render/assets.h
+    src/render/colr.c
+    src/render/colr.h
+    src/render/emoji.c
+    src/render/emoji.h
+    src/render/fonts.c
+    src/render/fonts.h
+    src/render/grammar_pack.c
+    src/render/grammar_pack.h
+    src/render/images.c
+    src/render/images.h
+    src/render/texmath.c
+    src/render/texmath.h
+    src/render/text.c
+    src/render/text.h
+    # src/editor
+    src/editor/editor.c
+    src/editor/editor.h
+    src/editor/msgpack.c
+    src/editor/msgpack.h
+    src/editor/notepad.c
+    src/editor/notepad.h
+    src/editor/nvim.c
+    src/editor/nvim.h
+    # src/platform
+    src/platform/clipboard.c
+    src/platform/clipboard.h
+    src/platform/platform.h
+    src/platform/timing.c
+    src/platform/timing.h
+    src/platform/userpath.c
+    src/platform/userpath.h
+    src/platform/version.c
+    src/platform/version.h
+    src/platform/watch.c
+    src/platform/watch.h
     ${MDV_QUERIES_SOURCE}
 )
 
 # Console subsystem (no WIN32): shells wait for mdv --png / --help and see
 # their exit code; the manifest keeps Explorer from opening a console
 # window, and the viewer detaches itself (platform_detach_from_console).
-add_executable(mdv src/main.c)
+add_executable(mdv src/app/main.c)
 target_link_libraries(mdv PRIVATE mdv_core)
+
+# Visual Studio shows the same folders as src/.
+file(GLOB_RECURSE _mdv_src_files CONFIGURE_DEPENDS src/*.c src/*.h)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" FILES ${_mdv_src_files})
 
 # The OS layer (platform.h): Win32 for the real app, POSIX for development
 # and test builds.
 if(WIN32)
-    target_sources(mdv_core PRIVATE src/platform_win32.c)
+    target_sources(mdv_core PRIVATE src/platform/platform_win32.c)
 else()
-    target_sources(mdv_core PRIVATE src/platform_posix.c)
+    target_sources(mdv_core PRIVATE src/platform/platform_posix.c)
 endif()
 
 # Neovim config for the editor pane, embedded like the fonts.
@@ -191,7 +202,16 @@ set(MDV_APP_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/art/png/mdv-icon.ico")
 # generators); its PDB and any import library stay in the artifacts folder.
 set_target_properties(mdv PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
-target_include_directories(mdv_core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
+# Headers are included by name ("view.h"), whatever folder they are in.
+target_include_directories(mdv_core PUBLIC
+    src/app
+    src/view
+    src/document
+    src/diagrams
+    src/render
+    src/editor
+    src/platform
+    "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The version comes from project() above; mdv --version prints it and on
 # Windows it is also in the file's properties (Details tab).
 target_compile_definitions(mdv_core PUBLIC MDV_VERSION="${PROJECT_VERSION}")
@@ -224,7 +244,7 @@ execute_process(COMMAND "${CMAKE_COMMAND}"
     -DMDV_RELEASE=${MDV_RELEASE}
     -P "${PROJECT_SOURCE_DIR}/cmake/VersionInfo.cmake")
 
-# Startup timing log (src/timing.h): every step from process start to the
+# Startup timing log (src/platform/timing.h): every step from process start to the
 # first full render, written to the debugger, the console and
 # %TEMP%\mdv-timing.log. Always on in Debug; other configurations only with
 # -DMDV_TIMING_LOG=ON. When off, the logging compiles out completely.
@@ -255,13 +275,13 @@ if(WIN32)
     # Fonts are compiled into the executable as RCDATA resources. At runtime
     # they are reached through LockResource(), i.e. straight out of the mapped
     # image with no copy and no file I/O.
-    configure_file(src/assets.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc" @ONLY)
+    configure_file(src/app/assets.rc.in "${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc" @ONLY)
     # rc.exe does not track RCDATA inputs; rebuild when any of them changes.
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc" PROPERTIES
         OBJECT_DEPENDS "${MDV_FONT_SANS_REGULAR};${MDV_FONT_SANS_ITALIC};${MDV_FONT_SANS_MEDIUM};${MDV_FONT_SANS_BOLD};${MDV_FONT_SANS_BOLD_ITALIC};${MDV_FONT_SANS_LIGHT};${MDV_FONT_ROBOTO_MONO};${MDV_FONT_ROBOTO_MONO_ITALIC};${MDV_FONT_NOTO_EMOJI};${MDV_NVIM_INIT};${MDV_FONT_ROBOTO_MONO_BOLD};${MDV_FONT_ROBOTO_MONO_BOLD_ITALIC};${MDV_FONT_NOTO_MATH};${MDV_FONT_NOTO_SYMBOLS2};${MDV_FONT_SERIF_REGULAR};${MDV_FONT_SERIF_ITALIC};${MDV_FONT_SERIF_MEDIUM};${MDV_FONT_SERIF_BOLD};${MDV_FONT_SERIF_BOLD_ITALIC};${MDV_APP_ICON_FILE};${CMAKE_CURRENT_BINARY_DIR}/generated/version_info.h")
     target_sources(mdv PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/generated/assets.rc"
-        src/mdv.manifest)
+        src/app/mdv.manifest)
     # Remote images are downloaded with WinHTTP (delay-loaded below).
     target_link_libraries(mdv_core PUBLIC winhttp)
 else()

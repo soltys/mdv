@@ -1,4 +1,4 @@
-// Generated from src/assets.rc.in by CMake. Do not edit the generated copy.
+// Generated from src/app/assets.rc.in by CMake. Do not edit the generated copy.
 #include "asset_ids.h"
 #include <winver.h>
 #include "version_info.h" /* MDV_BUILD_NUMBER, MDV_VERSION_FULL; generated on every build */

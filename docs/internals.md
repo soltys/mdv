@@ -20,7 +20,7 @@ version is also in the exe's file properties.
   `MDV_FONT_HINTING=light|normal` makes text sharper.
 * Subpixel (ClearType-style) anti-aliasing when ClearType is on in Windows,
   in the panel's RGB or BGR order: mdv has its own SDL_ttf text engine
-  (src/text.c) that draws FreeType's LCD glyphs in two blend passes.
+  (src/render/text.c) that draws FreeType's LCD glyphs in two blend passes.
   Grayscale with the software renderer, in F12 pictures, or with
   `MDV_FONT_AA=grayscale` (`subpixel` / `bgr` force it on).
 

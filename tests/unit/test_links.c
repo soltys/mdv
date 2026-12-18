@@ -1,4 +1,4 @@
-/* Where links point and which ones need a yes (src/links.c). */
+/* Where links point and which ones need a yes (src/document/links.c). */
 #include "test.h"
 #include "links.h"
 

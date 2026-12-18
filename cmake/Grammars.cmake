@@ -15,7 +15,7 @@ set(MDV_GRAMMAR_LIBS "")
 #   2. mdv compiles an edited copy of parser.c (made here, at configure
 #      time) whose tables are uninitialised arrays (no space in the file)
 #      and whose tree_sitter_<id>() unpacks them on first use
-#      (src/grammar_pack.c).
+#      (src/render/grammar_pack.c).
 option(MDV_PACK_GRAMMARS "Store the tree-sitter grammars' tables compressed" ON)
 
 # Writes generated/ts_<id>/parser.c: the grammar's parser.c with every
@@ -131,7 +131,7 @@ function(_mdv_grammar_library id _src _scanner)
         add_library(mdv_ts_${id} STATIC "${_gen}/parser.c" "${_gen}/pack.c"
             "${_gen}/ts_${id}_pack.h" ${_scanner})
         target_include_directories(mdv_ts_${id} PRIVATE "${_src}" "${_gen}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src")
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/render")
         target_link_libraries(mdv_ts_${id} PRIVATE SDL3::Headers)
         # The unpacker (mdv_grammar_unpack) is in mdv_core; the cycle lets
         # single-pass linkers (GNU ld) find it after the grammar.

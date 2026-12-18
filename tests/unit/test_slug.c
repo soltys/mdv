@@ -1,4 +1,4 @@
-/* GitHub heading anchors (src/slug.c). */
+/* GitHub heading anchors (src/document/slug.c). */
 #include "test.h"
 #include "slug.h"
 

@@ -1,4 +1,4 @@
-/* UTF-8 helpers and emoji clusters (src/emoji.c, src/document.c). */
+/* UTF-8 helpers and emoji clusters (src/render/emoji.c, src/document/document.c). */
 #include "test.h"
 #include "document.h"
 #include "emoji.h"

@@ -1,4 +1,4 @@
-/* Mermaid parsing (src/mermaid_parse.c): what the parser keeps. */
+/* Mermaid parsing (src/diagrams/mermaid_parse.c): what the parser keeps. */
 #include "test.h"
 #include "mermaid_parse.h"
 

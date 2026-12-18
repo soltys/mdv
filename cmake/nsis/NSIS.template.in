@@ -79,7 +79,7 @@ UninstPage custom un.mdvDoneShow
 
 ;--------------------------------
 ; PATH (HKCU\Environment): mdv.exe edits it itself (mdv --path-add /
-; --path-remove, src/userpath.c). NSIS strings stop at 1024 characters, and
+; --path-remove, src/platform/userpath.c). NSIS strings stop at 1024 characters, and
 ; developers' PATHs are often longer: the installer used to skip them.
 
 Function mdvAddToPath

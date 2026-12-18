@@ -42,7 +42,7 @@ set(SDLTTF_INSTALL   OFF CACHE BOOL "" FORCE)
 
 # HarfBuzz is not SDL_ttf's submodule (8.5) but 14.2, put where SDL_ttf
 # expects it: 14.x has the raster library (libharfbuzz-raster) that paints
-# the COLRv1 colour emoji (src/colr.c). SDL_ttf is therefore only fetched
+# the COLRv1 colour emoji (src/render/colr.c). SDL_ttf is therefore only fetched
 # here and added below, once HarfBuzz is in place.
 FetchContent_Declare(SDL3_ttf
     GIT_REPOSITORY https://github.com/libsdl-org/SDL_ttf.git
@@ -85,7 +85,7 @@ FetchContent_Declare(harfbuzz
     SOURCE_DIR "${sdl3_ttf_SOURCE_DIR}/external/harfbuzz"
     SOURCE_SUBDIR do-not-add)
 FetchContent_MakeAvailable(harfbuzz)
-set(HB_BUILD_RASTER ON  CACHE BOOL "" FORCE) # COLRv1 painting (src/colr.c)
+set(HB_BUILD_RASTER ON  CACHE BOOL "" FORCE) # COLRv1 painting (src/render/colr.c)
 set(HB_BUILD_VECTOR OFF CACHE BOOL "" FORCE)
 set(HB_BUILD_GPU    OFF CACHE BOOL "" FORCE)
 set(CMAKE_DISABLE_FIND_PACKAGE_PNG ON) # hb-raster's PNG import/export is not used
@@ -113,12 +113,12 @@ if(NOT _hb MATCHES "mdv: vendored FreeType")
 endif()
 
 # mdv paints COLRv1 glyphs itself: SDL_ttf installs mdv's FreeType SVG hooks
-# (src/colr.c, which hands real SVG glyphs on to plutosvg's).
+# (src/render/colr.c, which hands real SVG glyphs on to plutosvg's).
 set(_ttf_c "${sdl3_ttf_SOURCE_DIR}/src/SDL_ttf.c")
 file(READ "${_ttf_c}" _ttf)
 if(NOT _ttf MATCHES "mdv_ft_svg_hooks")
     string(REPLACE "plutosvg_ft_svg_hooks())" "mdv_ft_svg_hooks())" _ttf "${_ttf}")
-    string(REPLACE "#include <plutosvg.h>" "#include <plutosvg.h>\nconst void *mdv_ft_svg_hooks(void); /* mdv: src/colr.c */" _ttf "${_ttf}")
+    string(REPLACE "#include <plutosvg.h>" "#include <plutosvg.h>\nconst void *mdv_ft_svg_hooks(void); /* mdv: src/render/colr.c */" _ttf "${_ttf}")
     if(NOT _ttf MATCHES "svg-hooks\", mdv_ft_svg_hooks")
         message(FATAL_ERROR "SDL_ttf.c: could not install mdv's SVG hooks")
     endif()
@@ -167,7 +167,7 @@ endforeach()
 # ---------------------------------------------------------------- zstd ----
 # Only the decoder: the embedded fonts are stored zstd-compressed (see
 # cmake/Fonts.cmake, compressed by CMake itself at configure time) and
-# unpacked on background threads when first needed (src/assets.c).
+# unpacked on background threads when first needed (src/render/assets.c).
 FetchContent_Declare(zstd
     URL      https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
     URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
