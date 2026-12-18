@@ -1,4 +1,8 @@
-# Build mdv.exe and the Windows installer with MSVC (Visual Studio 2026).
+# Build mdv.exe and the Windows installer with MSVC (Visual Studio 2026),
+# and run the tests (CTest): on Windows with the Release build (ctest
+# --preset default) and on Linux (cmake --workflow --preset linux, which
+# also has the app.* tests and is where the render goldens come from). A
+# failing test stops the run before the installer and any release.
 # Runs only when started by hand (Actions > CI > Run workflow). The version is
 # the one in CMakeLists.txt (project(mdv VERSION x.y.z)). Two separate ticks,
 # both only from main:
@@ -98,6 +102,17 @@ jobs:
           Write-Host $out
           if ($out -notmatch "mdv ${{ steps.version.outputs.version }}") { throw "mdv --version does not report ${{ steps.version.outputs.version }}" }
 
+      - name: Tests
+        run: ctest --preset default
+
+      - name: Upload failed render pictures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-test-output-windows
+          path: build/vs2026/tests/render/*.png
+          if-no-files-found: ignore
+
       - name: Installer
         run: cpack --preset nsis
 
@@ -116,9 +131,41 @@ jobs:
             build/vs2026/mdv-*-setup.exe.sha256
           if-no-files-found: error
 
+  # The same tests on Linux (GCC, offscreen SDL): adds app.smoke, which does
+  # not run on Windows yet. Needs CMake >= 4 and Ninja.
+  linux:
+    name: Linux tests (GCC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # build number = commit count
+          persist-credentials: false
+
+      - name: Tools (CMake >= 4.0, Ninja)
+        run: |
+          if ! cmake --version | head -1 | grep -qE 'version ([4-9]|[1-9][0-9])\.'; then
+            python3 -m pip install --quiet --user "cmake>=4.0,<5"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.local/bin:$PATH"
+          fi
+          command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+          cmake --version
+
+      - name: Build and test
+        run: cmake --workflow --preset linux
+
+      - name: Upload failed render pictures
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-test-output-linux
+          path: build/linux/tests/render/*.png
+          if-no-files-found: ignore
+
   release:
     name: Release v${{ needs.windows.outputs.version }}
-    needs: windows
+    needs: [windows, linux]
     if: needs.windows.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -149,10 +196,11 @@ jobs:
   # soltys/winget-pkgs and opens the pull request in microsoft/winget-pkgs.
   winget:
     name: winget v${{ needs.windows.outputs.version }} (Komac)
-    needs: [windows, release]
-    # Also when the release job was skipped (released in an earlier run).
+    needs: [windows, linux, release]
+    # Also when the release job was skipped (released in an earlier run),
+    # but never when a test failed.
     if: >-
-      always() && needs.windows.result == 'success' &&
+      always() && needs.windows.result == 'success' && needs.linux.result == 'success' &&
       needs.windows.outputs.winget == 'true' &&
       (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
