@@ -43,4 +43,9 @@ void highlight_code(const char *lang, size_t lang_len, const char *code, size_t 
 int highlight_lang_count(void);
 int highlight_lang_id(const char *lang, size_t lang_len);
 
+/* Highlights every fenced code block of doc whose language is known: the
+ * block's spans become colour spans. Languages run in parallel on a few
+ * worker threads (query compilation dominates). */
+void highlight_document(Document *doc);
+
 #endif

@@ -97,6 +97,11 @@ add_library(mdv_core STATIC
     src/text.h
     src/document.c
     src/document.h
+    src/document_internal.h
+    src/autolink.c
+    src/autolink.h
+    src/html.c
+    src/html.h
     src/view.c
     src/view.h
     src/view_copy.c

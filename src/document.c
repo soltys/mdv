@@ -1,7 +1,9 @@
 #include "document.h"
 #include "emoji.h"
 #include "fonts.h"
+#include "autolink.h"
 #include "highlight.h"
+#include "html.h"
 #include "texmath.h"
 #include "slug.h"
 #include "timing.h"
@@ -132,44 +134,7 @@ static TSTree *parse_inline_bounded(Builder *bd, TSParser *parser, const char *s
     return tree;
 }
 
-#define GROW(arr, count, cap, init)                                       \
-    do {                                                                  \
-        if ((count) == (cap)) {                                           \
-            (cap) = (cap) ? (cap) * 2 : (init);                           \
-            (arr) = SDL_realloc((arr), sizeof(*(arr)) * (size_t)(cap));   \
-        }                                                                 \
-    } while (0)
-
-/* ------------------------------------------------------------ strings -- */
-
-static uint32_t str_begin(Document *doc) { return (uint32_t)doc->strings_len; }
-
-static void str_append(Document *doc, const char *s, size_t n)
-{
-    if (doc->strings_len + n + 1 > doc->strings_cap) {
-        size_t cap = doc->strings_cap ? doc->strings_cap : 4096;
-        while (cap < doc->strings_len + n + 1) cap *= 2;
-        doc->strings = SDL_realloc(doc->strings, cap);
-        doc->strings_cap = cap;
-    }
-    SDL_memcpy(doc->strings + doc->strings_len, s, n);
-    doc->strings_len += n;
-}
-
-static uint32_t str_end(Document *doc, uint32_t begin)
-{
-    uint32_t len = (uint32_t)doc->strings_len - begin;
-    str_append(doc, "", 1);
-    return len;
-}
-
-static uint32_t str_add(Document *doc, const char *s, size_t n, uint32_t *len)
-{
-    uint32_t off = str_begin(doc);
-    str_append(doc, s, n);
-    *len = str_end(doc, off);
-    return off;
-}
+#include "document_internal.h"
 
 /* -------------------------------------------------------------- nodes -- */
 
@@ -287,41 +252,6 @@ static void add_raw_block(Builder *bd, BlockKind kind, TSNode n, TSNode content,
     doc->blocks[doc->block_count - 1].text_len = len;
 }
 
-static bool starts_with_tag(const char *t, size_t n, const char *tag)
-{
-    const size_t k = SDL_strlen(tag);
-    if (n < k + 2 || t[0] != '<' || SDL_strncasecmp(t + 1, tag, k) != 0) return false;
-    const char c = t[k + 1];
-    return c == '>' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '/';
-}
-
-/* For text that starts with an HTML tag: the heading level of <h1>...<h6>
- * (else 0), and whether the first tag says align="center" (or is <center>). */
-static void html_block_info(const char *t, size_t len, uint8_t *level, uint8_t *center)
-{
-    *level = 0;
-    *center = 0;
-    if (len > 3 && t[0] == '<' && (t[1] | 32) == 'h' && t[2] >= '1' && t[2] <= '6' &&
-        starts_with_tag(t, len, (char[]){'h', t[2], 0})) {
-        *level = (uint8_t)(t[2] - '0');
-    }
-    size_t gt = 0;
-    while (gt < len && t[gt] != '>') gt++;
-    for (size_t p = 0; p + 6 <= gt; ++p) {
-        if (SDL_strncasecmp(t + p, "center", 6) == 0) { *center = 1; break; }
-    }
-}
-
-static size_t count_tag(const char *t, size_t len, const char *tag)
-{
-    const size_t k = SDL_strlen(tag);
-    size_t n = 0;
-    for (size_t i = 0; i + k <= len; ++i) {
-        if (t[i] == '<' && SDL_strncasecmp(t + i, tag, k) == 0) n++;
-    }
-    return n;
-}
-
 /* <div align="center"> on its own, Markdown blocks, then </div>: the
  * blocks in between are centred (GitHub READMEs do this for logos and
  * captions). Follows the open/close tags of div, p and center. */
@@ -360,7 +290,7 @@ static void track_center(Builder *bd, const char *t, size_t len)
  * matching </details> are indented under the summary. */
 static void track_details(Builder *bd, const char *t, size_t len)
 {
-    int d = (int)bd->details + (int)count_tag(t, len, "<details") - (int)count_tag(t, len, "</details");
+    int d = (int)bd->details + (int)html_count_tag(t, len, "<details") - (int)html_count_tag(t, len, "</details");
     bd->details = (uint8_t)SDL_clamp(d, 0, 8);
 }
 
@@ -373,7 +303,7 @@ static void html_paragraph(Block *b, const char *t, size_t len)
                                        "details", "summary", "center", "picture", "img", "a", "br"};
     if (len < 3 || t[0] != '<' || b->kind != BLOCK_PARAGRAPH || b->marker_len) return;
     bool any = false;
-    for (size_t i = 0; i < SDL_arraysize(tags) && !any; ++i) any = starts_with_tag(t, len, tags[i]);
+    for (size_t i = 0; i < SDL_arraysize(tags) && !any; ++i) any = html_starts_with_tag(t, len, tags[i]);
     if (!any) return;
     uint8_t level, center;
     html_block_info(t, len, &level, &center);
@@ -415,11 +345,11 @@ static void add_html_block(Builder *bd, TSNode n, Ctx *ctx)
         if (!end) comments = false;
         else k = (size_t)(end - t) + 3;
     }
-    if (comments || len == 0 || starts_with_tag(t, len, "script") || starts_with_tag(t, len, "style")) {
+    if (comments || len == 0 || html_starts_with_tag(t, len, "script") || html_starts_with_tag(t, len, "style")) {
         doc->strings_len = mark;
         return;
     }
-    if (starts_with_tag(t, len, "pre") || starts_with_tag(t, len, "table") || starts_with_tag(t, len, "svg")) {
+    if (html_starts_with_tag(t, len, "pre") || html_starts_with_tag(t, len, "table") || html_starts_with_tag(t, len, "svg")) {
         doc->strings_len = mark;
         add_raw_block(bd, BLOCK_HTML, n, n, ctx);
         return;
@@ -928,96 +858,6 @@ static void emit_utf8(Inl *in, uint32_t cp, uint16_t style, uint32_t url, uint32
     emit(in, buf, n, style, url, url_len);
 }
 
-/* HTML named character references: the HTML 4 set, the common HTML5 ones
- * (&check; &cross; &star; ...) and ASCII punctuation names. Sorted by
- * name (byte order) for the binary search; names are case-sensitive. */
-static const struct { const char *name; uint32_t cp; } entities[] = {
-    {"AElig", 0xC6}, {"Aacute", 0xC1}, {"Acirc", 0xC2}, {"Agrave", 0xC0}, {"Alpha", 0x391},
-    {"Aring", 0xC5}, {"Atilde", 0xC3}, {"Auml", 0xC4}, {"Beta", 0x392}, {"Ccedil", 0xC7},
-    {"Chi", 0x3A7}, {"Copf", 0x2102}, {"Dagger", 0x2021}, {"Delta", 0x394}, {"ETH", 0xD0},
-    {"Eacute", 0xC9}, {"Ecirc", 0xCA}, {"Egrave", 0xC8}, {"Epsilon", 0x395}, {"Eta", 0x397},
-    {"Euml", 0xCB}, {"Gamma", 0x393}, {"Hat", 0x5E}, {"Iacute", 0xCD}, {"Icirc", 0xCE},
-    {"Igrave", 0xCC}, {"Iota", 0x399}, {"Iuml", 0xCF}, {"Kappa", 0x39A}, {"Lambda", 0x39B},
-    {"Mu", 0x39C}, {"NewLine", 0xA}, {"Nopf", 0x2115}, {"Ntilde", 0xD1}, {"Nu", 0x39D},
-    {"Oacute", 0xD3}, {"Ocirc", 0xD4}, {"Ograve", 0xD2}, {"Omega", 0x3A9}, {"Omicron", 0x39F},
-    {"Oslash", 0xD8}, {"Otilde", 0xD5}, {"Ouml", 0xD6}, {"Phi", 0x3A6}, {"Pi", 0x3A0},
-    {"Prime", 0x2033}, {"Psi", 0x3A8}, {"Qopf", 0x211A}, {"Rho", 0x3A1}, {"Ropf", 0x211D},
-    {"Sigma", 0x3A3}, {"THORN", 0xDE}, {"Tau", 0x3A4}, {"Theta", 0x398}, {"Uacute", 0xDA},
-    {"Ucirc", 0xDB}, {"Ugrave", 0xD9}, {"Upsilon", 0x3A5}, {"Uuml", 0xDC}, {"Xi", 0x39E},
-    {"Yacute", 0xDD}, {"Zeta", 0x396}, {"Zopf", 0x2124}, {"aacute", 0xE1}, {"acirc", 0xE2},
-    {"acute", 0xB4}, {"aelig", 0xE6}, {"agrave", 0xE0}, {"alpha", 0x3B1}, {"amp", 0x26},
-    {"and", 0x2227}, {"ang", 0x2220}, {"angst", 0xC5}, {"apos", 0x27}, {"approx", 0x2248},
-    {"aring", 0xE5}, {"ast", 0x2A}, {"asymp", 0x2248}, {"atilde", 0xE3}, {"auml", 0xE4},
-    {"bdquo", 0x201E}, {"beta", 0x3B2}, {"bigstar", 0x2605}, {"blacksquare", 0x25AA},
-    {"brvbar", 0xA6}, {"bsol", 0x5C}, {"bull", 0x2022}, {"cap", 0x2229}, {"ccedil", 0xE7},
-    {"cedil", 0xB8}, {"cent", 0xA2}, {"centerdot", 0xB7}, {"check", 0x2713}, {"checkmark", 0x2713},
-    {"chi", 0x3C7}, {"cir", 0x25CB}, {"circ", 0x2C6}, {"clubs", 0x2663}, {"colon", 0x3A},
-    {"comma", 0x2C}, {"commat", 0x40}, {"compfn", 0x2218}, {"cong", 0x2245}, {"copy", 0xA9},
-    {"crarr", 0x21B5}, {"cross", 0x2717}, {"cup", 0x222A}, {"curren", 0xA4}, {"dArr", 0x21D3},
-    {"dagger", 0x2020}, {"darr", 0x2193}, {"dash", 0x2010}, {"deg", 0xB0}, {"delta", 0x3B4},
-    {"diams", 0x2666}, {"div", 0xF7}, {"divide", 0xF7}, {"dollar", 0x24}, {"downarrow", 0x2193},
-    {"eacute", 0xE9}, {"ecirc", 0xEA}, {"egrave", 0xE8}, {"empty", 0x2205}, {"emsp", 0x2003},
-    {"emsp13", 0x2004}, {"emsp14", 0x2005}, {"ensp", 0x2002}, {"epsilon", 0x3B5}, {"equals", 0x3D},
-    {"equiv", 0x2261}, {"eta", 0x3B7}, {"eth", 0xF0}, {"euml", 0xEB}, {"euro", 0x20AC},
-    {"excl", 0x21}, {"exist", 0x2203}, {"female", 0x2640}, {"flat", 0x266D}, {"forall", 0x2200},
-    {"frac12", 0xBD}, {"frac14", 0xBC}, {"frac34", 0xBE}, {"frasl", 0x2044}, {"frown", 0x2322},
-    {"gamma", 0x3B3}, {"ge", 0x2265}, {"geq", 0x2265}, {"grave", 0x60}, {"gt", 0x3E},
-    {"hArr", 0x21D4}, {"hairsp", 0x200A}, {"harr", 0x2194}, {"hearts", 0x2665}, {"hellip", 0x2026},
-    {"horbar", 0x2015}, {"hyphen", 0x2010}, {"iacute", 0xED}, {"icirc", 0xEE}, {"iexcl", 0xA1},
-    {"igrave", 0xEC}, {"infin", 0x221E}, {"int", 0x222B}, {"iota", 0x3B9},
-    {"iquest", 0xBF}, {"isin", 0x2208}, {"iuml", 0xEF}, {"kappa", 0x3BA}, {"lArr", 0x21D0},
-    {"lambda", 0x3BB}, {"lang", 0x27E8}, {"laquo", 0xAB}, {"larr", 0x2190}, {"lbrace", 0x7B},
-    {"lbrack", 0x5B}, {"lceil", 0x2308}, {"lcub", 0x7B}, {"ldquo", 0x201C}, {"ldquor", 0x201E},
-    {"le", 0x2264}, {"leftarrow", 0x2190}, {"leftrightarrow", 0x2194}, {"leq", 0x2264},
-    {"lfloor", 0x230A}, {"lowast", 0x2217}, {"lowbar", 0x5F}, {"loz", 0x25CA}, {"lpar", 0x28},
-    {"lrm", 0x200E}, {"lsaquo", 0x2039}, {"lsqb", 0x5B}, {"lsquo", 0x2018}, {"lsquor", 0x201A},
-    {"lt", 0x3C}, {"macr", 0xAF}, {"male", 0x2642}, {"marker", 0x25AE}, {"mdash", 0x2014},
-    {"micro", 0xB5}, {"mid", 0x2223}, {"middot", 0xB7}, {"minus", 0x2212}, {"mnplus", 0x2213},
-    {"mu", 0x3BC}, {"nabla", 0x2207}, {"natural", 0x266E}, {"nbsp", 0xA0}, {"ndash", 0x2013},
-    {"ne", 0x2260}, {"neq", 0x2260}, {"nexist", 0x2204}, {"ni", 0x220B}, {"nmid", 0x2224},
-    {"not", 0xAC}, {"notin", 0x2209}, {"nsub", 0x2284}, {"ntilde", 0xF1}, {"nu", 0x3BD},
-    {"num", 0x23}, {"numsp", 0x2007}, {"oacute", 0xF3}, {"ocirc", 0xF4}, {"ograve", 0xF2},
-    {"ohm", 0x2126}, {"oline", 0x203E}, {"omega", 0x3C9}, {"omicron", 0x3BF}, {"oplus", 0x2295},
-    {"or", 0x2228}, {"ordf", 0xAA}, {"ordm", 0xBA}, {"oslash", 0xF8}, {"otilde", 0xF5},
-    {"otimes", 0x2297}, {"ouml", 0xF6}, {"para", 0xB6}, {"parallel", 0x2225}, {"part", 0x2202},
-    {"percnt", 0x25}, {"period", 0x2E}, {"permil", 0x2030}, {"perp", 0x22A5}, {"phi", 0x3C6},
-    {"phone", 0x260E}, {"pi", 0x3C0}, {"piv", 0x3D6}, {"plus", 0x2B}, {"plusmn", 0xB1},
-    {"pm", 0xB1}, {"pound", 0xA3}, {"prime", 0x2032}, {"prod", 0x220F}, {"prop", 0x221D},
-    {"psi", 0x3C8}, {"puncsp", 0x2008}, {"quest", 0x3F}, {"quot", 0x22}, {"rArr", 0x21D2},
-    {"radic", 0x221A}, {"rang", 0x27E9}, {"raquo", 0xBB}, {"rarr", 0x2192}, {"rbrace", 0x7D},
-    {"rbrack", 0x5D}, {"rceil", 0x2309}, {"rcub", 0x7D}, {"rdquo", 0x201D}, {"rdquor", 0x201D},
-    {"rect", 0x25AD}, {"reg", 0xAE}, {"rfloor", 0x230B}, {"rho", 0x3C1}, {"rightarrow", 0x2192},
-    {"rlm", 0x200F}, {"rpar", 0x29}, {"rsaquo", 0x203A}, {"rsqb", 0x5D}, {"rsquo", 0x2019},
-    {"rsquor", 0x2019}, {"sbquo", 0x201A}, {"sdot", 0x22C5}, {"sect", 0xA7}, {"semi", 0x3B},
-    {"setminus", 0x2216}, {"sharp", 0x266F}, {"shy", 0xAD}, {"sigma", 0x3C3}, {"sigmaf", 0x3C2},
-    {"sim", 0x223C}, {"smile", 0x2323}, {"sol", 0x2F}, {"spades", 0x2660}, {"squ", 0x25A1},
-    {"square", 0x25A1}, {"squf", 0x25AA}, {"star", 0x2606}, {"starf", 0x2605}, {"sub", 0x2282},
-    {"sube", 0x2286}, {"sum", 0x2211}, {"sung", 0x266A}, {"sup", 0x2283}, {"sup1", 0xB9},
-    {"sup2", 0xB2}, {"sup3", 0xB3}, {"supe", 0x2287}, {"szlig", 0xDF}, {"tab", 0x9}, {"tau", 0x3C4},
-    {"there4", 0x2234}, {"theta", 0x3B8}, {"thetasym", 0x3D1}, {"thinsp", 0x2009}, {"thorn", 0xFE},
-    {"tilde", 0x2DC}, {"times", 0xD7}, {"trade", 0x2122}, {"trie", 0x225C}, {"uArr", 0x21D1},
-    {"uacute", 0xFA}, {"uarr", 0x2191}, {"ucirc", 0xFB}, {"ugrave", 0xF9}, {"uml", 0xA8},
-    {"uparrow", 0x2191}, {"upsih", 0x3D2}, {"upsilon", 0x3C5}, {"uuml", 0xFC},
-    {"varnothing", 0x2205}, {"verbar", 0x7C}, {"vert", 0x7C}, {"xi", 0x3BE}, {"yacute", 0xFD},
-    {"yen", 0xA5}, {"yuml", 0xFF}, {"zeta", 0x3B6}, {"zwj", 0x200D}, {"zwnj", 0x200C},
-};
-
-/* Code point of the entity name[0, n), 0 if unknown. */
-static uint32_t entity_lookup(const char *name, size_t n)
-{
-    size_t lo = 0, hi = SDL_arraysize(entities);
-    while (lo < hi) {
-        const size_t mid = (lo + hi) / 2;
-        const char *e = entities[mid].name;
-        int c = SDL_strncmp(e, name, n);
-        if (c == 0 && e[n] != 0) c = 1;
-        if (c == 0) return entities[mid].cp;
-        if (c < 0) lo = mid + 1;
-        else hi = mid;
-    }
-    return 0;
-}
-
 static bool lookup_def(Builder *bd, const char *label, size_t n, uint32_t *url, uint32_t *url_len)
 {
     Document *doc = bd->doc;
@@ -1040,60 +880,6 @@ static bool lookup_def(Builder *bd, const char *label, size_t n, uint32_t *url, 
 
 static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t url_len);
 
-/* The value of attribute `name` in the HTML tag t[s, e): true and its range
- * [*vs, *ve) when present. */
-static bool html_attr(const char *t, uint32_t s, uint32_t e, const char *name, uint32_t *vs, uint32_t *ve)
-{
-    const size_t nl = SDL_strlen(name);
-    for (uint32_t k = s + 2; k + nl < e; ++k) {
-        if (!SDL_isspace((unsigned char)t[k - 1]) || SDL_strncasecmp(t + k, name, nl) != 0) continue;
-        uint32_t q = k + (uint32_t)nl;
-        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
-        if (q >= e || t[q] != '=') continue;
-        q++;
-        while (q < e && SDL_isspace((unsigned char)t[q])) q++;
-        if (q < e && (t[q] == '"' || t[q] == '\'')) {
-            char quote = t[q];
-            *vs = ++q;
-            while (q < e && t[q] != quote) q++;
-        } else {
-            *vs = q;
-            while (q < e && !SDL_isspace((unsigned char)t[q]) && t[q] != '>' && t[q] != '/') q++;
-        }
-        *ve = q;
-        return true;
-    }
-    return false;
-}
-
-/* The lower-case name of the HTML tag t[s, e) ("br", "kbd"), and whether it
- * is a closing tag. Empty for comments, <!DOCTYPE> and the like. */
-static void html_tag_name(const char *t, uint32_t s, uint32_t e, char name[12], bool *closing)
-{
-    uint32_t k = s + 1;
-    *closing = k < e && t[k] == '/';
-    if (*closing) k++;
-    size_t n = 0;
-    while (k < e && n < 11 && (SDL_isalnum((unsigned char)t[k]))) {
-        name[n++] = (char)SDL_tolower((unsigned char)t[k]);
-        k++;
-    }
-    name[n] = 0;
-}
-
-static uint16_t html_number(const char *t, uint32_t s, uint32_t e, const char *attr)
-{
-    uint32_t vs, ve;
-    if (!html_attr(t, s, e, attr, &vs, &ve) || ve <= vs) return 0;
-    uint32_t v = 0;
-    for (uint32_t k = vs; k < ve; ++k) {
-        if (t[k] < '0' || t[k] > '9') return 0; /* "50%", "auto": not pixels */
-        v = v * 10 + (uint32_t)(t[k] - '0');
-        if (v > 8192) return 0;
-    }
-    return (uint16_t)v;
-}
-
 static void add_anchor(Document *doc, int block, const char *name, size_t n)
 {
     GROW(doc->anchors, doc->anchor_count, doc->anchor_cap, 16);
@@ -1102,61 +888,13 @@ static void add_anchor(Document *doc, int block, const char *name, size_t n)
     a->block = block;
 }
 
-/* "red", "#f00", "#ff0000", "rgb(255, 0, 0)": RGBA, 0 if not understood. */
-static uint32_t css_color(const char *v, size_t n)
-{
-    while (n && SDL_isspace((unsigned char)*v)) { v++; n--; }
-    while (n && (SDL_isspace((unsigned char)v[n - 1]) || v[n - 1] == ';')) n--;
-    if (n == 0) return 0;
-    if (v[0] == '#') {
-        uint32_t x = 0;
-        for (size_t i = 1; i < n; ++i) {
-            const char c = v[i];
-            const int d = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
-            if (d < 0) return 0;
-            x = x * 16 + (uint32_t)d;
-        }
-        if (n == 4) return ((x >> 8 & 15) * 0x11u) << 24 | ((x >> 4 & 15) * 0x11u) << 16 | ((x & 15) * 0x11u) << 8 | 0xFF;
-        if (n == 7) return x << 8 | 0xFF;
-        return 0;
-    }
-    if (n > 4 && SDL_strncasecmp(v, "rgb", 3) == 0) {
-        uint32_t c[3] = {0}, k = 0;
-        size_t i = 3;
-        while (i < n && v[i] != '(') i++;
-        for (; i < n && k < 3; ++i) {
-            if (!SDL_isdigit((unsigned char)v[i])) continue;
-            uint32_t x = 0;
-            while (i < n && SDL_isdigit((unsigned char)v[i])) x = x * 10 + (uint32_t)(v[i++] - '0');
-            c[k++] = SDL_min(x, 255u);
-        }
-        return k == 3 ? c[0] << 24 | c[1] << 16 | c[2] << 8 | 0xFF : 0;
-    }
-    static const struct { const char *name; uint32_t rgb; } named[] = {
-        {"black", 0x000000}, {"white", 0xFFFFFF}, {"red", 0xFF0000}, {"green", 0x008000}, {"blue", 0x0000FF},
-        {"yellow", 0xFFFF00}, {"orange", 0xFFA500}, {"purple", 0x800080}, {"gray", 0x808080}, {"grey", 0x808080},
-        {"silver", 0xC0C0C0}, {"maroon", 0x800000}, {"olive", 0x808000}, {"lime", 0x00FF00}, {"aqua", 0x00FFFF},
-        {"cyan", 0x00FFFF}, {"teal", 0x008080}, {"navy", 0x000080}, {"fuchsia", 0xFF00FF}, {"magenta", 0xFF00FF},
-        {"pink", 0xFFC0CB}, {"brown", 0xA52A2A}, {"gold", 0xFFD700}, {"darkred", 0x8B0000}, {"darkgreen", 0x006400},
-        {"darkblue", 0x00008B}, {"darkorange", 0xFF8C00}, {"crimson", 0xDC143C}, {"orangered", 0xFF4500},
-        {"tomato", 0xFF6347}, {"limegreen", 0x32CD32}, {"forestgreen", 0x228B22}, {"seagreen", 0x2E8B57},
-        {"royalblue", 0x4169E1}, {"steelblue", 0x4682B4}, {"dodgerblue", 0x1E90FF}, {"violet", 0xEE82EE},
-        {"indigo", 0x4B0082}, {"darkgray", 0xA9A9A9}, {"darkgrey", 0xA9A9A9}, {"lightgray", 0xD3D3D3},
-        {"lightgrey", 0xD3D3D3}, {"goldenrod", 0xDAA520}, {"chocolate", 0xD2691E}, {"salmon", 0xFA8072},
-    };
-    for (size_t i = 0; i < SDL_arraysize(named); ++i) {
-        if (SDL_strlen(named[i].name) == n && SDL_strncasecmp(v, named[i].name, n) == 0) return named[i].rgb << 8 | 0xFF;
-    }
-    return 0;
-}
-
 /* The text colour of <span style="color: x"> or <font color="x">: 1 + an
  * index into doc->colors, 0 for none. */
 static uint8_t html_color(Document *doc, const char *t, uint32_t s, uint32_t e, bool font)
 {
     uint32_t vs = 0, ve = 0, rgba = 0;
     if (font) {
-        if (html_attr(t, s, e, "color", &vs, &ve)) rgba = css_color(t + vs, ve - vs);
+        if (html_attr(t, s, e, "color", &vs, &ve)) rgba = html_css_color(t + vs, ve - vs);
     } else if (html_attr(t, s, e, "style", &vs, &ve)) {
         /* "font-size: 90%; color: red" (not background-color) */
         for (uint32_t k = vs; k + 5 <= ve; ++k) {
@@ -1167,7 +905,7 @@ static uint8_t html_color(Document *doc, const char *t, uint32_t s, uint32_t e, 
             if (q >= ve || t[q] != ':') continue;
             uint32_t end = ++q;
             while (end < ve && t[end] != ';') end++;
-            rgba = css_color(t + q, end - q);
+            rgba = html_css_color(t + q, end - q);
             break;
         }
     }
@@ -1447,7 +1185,7 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
     } else if (is(n, "entity_reference")) {
         const char *name = in->raw + s + 1;
         size_t nl = e - s >= 2 ? e - s - 2 : 0;
-        const uint32_t cp = entity_lookup(name, nl);
+        const uint32_t cp = html_entity(name, nl);
         if (cp) emit_utf8(in, cp, style, url, url_len);
         else emit(in, in->raw + s, e - s, style, url, url_len); /* unknown: shown as written */
     } else if (is(n, "numeric_character_reference")) {
@@ -1469,208 +1207,6 @@ static void emit_node(Inl *in, TSNode n, uint16_t style, uint32_t url, uint32_t 
     } else {
         emit(in, in->raw + s, e - s, style, url, url_len);
     }
-}
-
-/* ------------------------------------------------ GFM bare autolinks -- */
-
-/* Valid domain at t[i]: segments of letters, digits, '_' and '-' split by
- * '.', at least one '.' (unless short_ok: "http://localhost"), no '_'
- * in the last two segments. Returns its
- * length, 0 if none. */
-static uint32_t gfm_domain(const char *t, uint32_t i, uint32_t n, bool short_ok)
-{
-    uint32_t k = i, dots = 0;
-    bool us_last = false, us_prev = false, empty = true;
-    while (k < n) {
-        unsigned char c = (unsigned char)t[k];
-        if (c == '.') {
-            if (empty) break;
-            if (k + 1 >= n || !(SDL_isalnum((unsigned char)t[k + 1]) || t[k + 1] == '_' || t[k + 1] == '-' ||
-                                (unsigned char)t[k + 1] >= 0x80))
-                break; /* a trailing '.' ends the domain */
-            dots++;
-            us_prev = us_last;
-            us_last = false;
-            empty = true;
-        } else if (SDL_isalnum(c) || c == '-' || c == '_' || c >= 0x80) {
-            if (c == '_') us_last = true;
-            empty = false;
-        } else {
-            break;
-        }
-        k++;
-    }
-    if ((dots == 0 && !short_ok) || empty || us_last || us_prev) return 0;
-    return k - i;
-}
-
-/* Trims trailing punctuation off an autolink t[i, k): ?!.,:*_~'" always,
- * ')' when unbalanced, and an entity-like "&name;". */
-static uint32_t gfm_trim(const char *t, uint32_t i, uint32_t k)
-{
-    for (;;) {
-        if (k <= i) return i;
-        char c = t[k - 1];
-        if (SDL_strchr("?!.,:*_~'\"", c)) { k--; continue; }
-        if (c == ')') {
-            int depth = 0;
-            for (uint32_t q = i; q < k; ++q) depth += t[q] == '(' ? 1 : t[q] == ')' ? -1 : 0;
-            if (depth < 0) { k--; continue; }
-        }
-        if (c == ';') {
-            uint32_t q = k - 1;
-            while (q > i && SDL_isalnum((unsigned char)t[q - 1])) q--;
-            if (q > i && t[q - 1] == '&' && q < k - 1) { k = q - 1; continue; }
-        }
-        return k;
-    }
-}
-
-/* GFM extended autolink at t[i] (www.x.y, http(s)://x.y): its length, 0
- * if none. *www is set for www. links (shown as is, opened over http). */
-static uint32_t gfm_url_at(const char *t, uint32_t i, uint32_t n, bool *www)
-{
-    if (i > 0) {
-        unsigned char p = (unsigned char)t[i - 1];
-        if (SDL_isalnum(p) || p >= 0x80 || SDL_strchr("/.@-+:&=_%", p)) return 0;
-    }
-    uint32_t k;
-    *www = false;
-    if (n - i >= 8 && SDL_strncasecmp(t + i, "https://", 8) == 0) k = i + 8;
-    else if (n - i >= 7 && SDL_strncasecmp(t + i, "http://", 7) == 0) k = i + 7;
-    else if (n - i >= 4 && SDL_strncasecmp(t + i, "www.", 4) == 0) { k = i; *www = true; }
-    else return 0;
-    uint32_t d = gfm_domain(t, k, n, !*www);
-    if (!d) return 0;
-    k += d;
-    while (k < n && !SDL_isspace((unsigned char)t[k]) && t[k] != '<') k++;
-    k = gfm_trim(t, i, k);
-    return k - i;
-}
-
-static bool email_local(unsigned char c) { return SDL_isalnum(c) || c == '.' || c == '-' || c == '_' || c == '+'; }
-
-/* Email autolink around the '@' at t[at]: start in *start, length or 0. */
-static uint32_t gfm_email_at(const char *t, uint32_t at, uint32_t n, uint32_t *start)
-{
-    uint32_t s = at;
-    while (s > 0 && email_local((unsigned char)t[s - 1])) s--;
-    if (s == at) return 0;
-    if (s > 0 && ((unsigned char)t[s - 1] >= 0x80 || t[s - 1] == '/' || t[s - 1] == ':')) return 0;
-    uint32_t k = at + 1, dots = 0;
-    while (k < n) {
-        unsigned char c = (unsigned char)t[k];
-        if (c == '.' && k + 1 < n && (SDL_isalnum((unsigned char)t[k + 1]) || t[k + 1] == '-' || t[k + 1] == '_') &&
-            t[k - 1] != '.' && t[k - 1] != '@') {
-            dots++;
-        } else if (!(SDL_isalnum(c) || c == '-' || c == '_')) {
-            break;
-        }
-        k++;
-    }
-    if (!dots || t[k - 1] == '-' || t[k - 1] == '_') return 0;
-    *start = s;
-    return k - s;
-}
-
-/* Turns bare URLs and emails in an inline's display text (GFM extended
- * autolinks: www.x.y, http(s)://x.y, a@b.c) into link spans. Text that is
- * already a link, code or an image is left alone. The inline's spans are
- * the last ones in doc->spans and are rebuilt in place. */
-static void link_bare_urls(Document *doc, uint32_t text, uint32_t n, uint32_t span_first)
-{
-    if (n < 4) return;
-    const char *t0 = doc->strings + text;
-    /* Cheap reject: no URL or email can be in here. */
-    uint32_t probe = 0;
-    while (probe < n && t0[probe] != '.' && t0[probe] != '@') probe++;
-    if (probe == n) return;
-    char *t = SDL_malloc(n + 1); /* strings may move while URLs are added */
-    if (!t) return;
-    SDL_memcpy(t, t0, n);
-    t[n] = 0;
-
-    uint32_t *link = NULL; /* per byte: 1 + index into urls, 0 = none */
-    uint8_t *bad = NULL;   /* per byte: already link / code / image */
-    uint32_t (*urls)[2] = NULL;
-    uint32_t nurls = 0, cap = 0;
-    const uint32_t count = doc->span_count - span_first;
-    for (uint32_t i = 0; i < n;) {
-        uint32_t start = i, len = 0;
-        bool www = false, mail = false;
-        char c = t[i];
-        if (c == 'h' || c == 'H' || c == 'w' || c == 'W') len = gfm_url_at(t, i, n, &www);
-        else if (c == '@') { len = gfm_email_at(t, i, n, &start); mail = len != 0; }
-        if (!len) { i++; continue; }
-        if (!link) {
-            link = SDL_calloc(n, sizeof(uint32_t));
-            bad = SDL_calloc(n, 1);
-            if (!link || !bad) break;
-            for (uint32_t s = 0; s < count; ++s) {
-                const Span *sp = &doc->spans[span_first + s];
-                if (!(sp->style & (ST_LINK | ST_CODE | ST_IMAGE))) continue;
-                for (uint32_t k = sp->start; k < sp->start + sp->len && k < n; ++k) bad[k] = 1;
-            }
-        }
-        bool ok = true;
-        for (uint32_t k = start; k < start + len; ++k) if (bad[k] || link[k]) { ok = false; break; }
-        if (!ok) { i++; continue; }
-        if (nurls == cap) {
-            cap = cap ? cap * 2 : 8;
-            void *grown = SDL_realloc(urls, sizeof(*urls) * cap);
-            if (!grown) break;
-            urls = grown;
-        }
-        uint32_t off = str_begin(doc);
-        if (www) str_append(doc, "http://", 7);
-        if (mail) str_append(doc, "mailto:", 7);
-        str_append(doc, t + start, start + len - start);
-        urls[nurls][0] = off;
-        urls[nurls][1] = str_end(doc, off);
-        nurls++;
-        for (uint32_t k = start; k < start + len; ++k) link[k] = nurls;
-        i = start + len;
-    }
-    if (nurls) {
-        /* Old spans -> per-byte copies, then rebuilt split at link edges. */
-        Span *old = SDL_malloc(sizeof(Span) * (count ? count : 1));
-        int32_t *owner = SDL_malloc(sizeof(int32_t) * n);
-        if (old && owner) {
-            SDL_memcpy(old, doc->spans + span_first, sizeof(Span) * count);
-            for (uint32_t k = 0; k < n; ++k) owner[k] = -1;
-            for (uint32_t s = 0; s < count; ++s)
-                for (uint32_t k = old[s].start; k < old[s].start + old[s].len && k < n; ++k) owner[k] = (int32_t)s;
-            doc->span_count = span_first;
-            for (uint32_t i = 0; i < n;) {
-                uint32_t j = i;
-                while (j < n && owner[j] == owner[i] && link[j] == link[i]) j++;
-                /* An image is one unit: never split it. */
-                if (owner[i] >= 0 && (old[owner[i]].style & ST_IMAGE)) {
-                    while (j < n && owner[j] == owner[i]) j++;
-                }
-                if (owner[i] >= 0 || link[i]) {
-                    GROW(doc->spans, doc->span_count, doc->span_cap, 256);
-                    Span *sp = &doc->spans[doc->span_count++];
-                    if (owner[i] >= 0) *sp = old[owner[i]];
-                    else SDL_zerop(sp);
-                    sp->start = i;
-                    sp->len = j - i;
-                    if (link[i]) {
-                        sp->style |= ST_LINK;
-                        sp->url = urls[link[i] - 1][0];
-                        sp->url_len = urls[link[i] - 1][1];
-                    }
-                }
-                i = j;
-            }
-        }
-        SDL_free(old);
-        SDL_free(owner);
-    }
-    SDL_free(urls);
-    SDL_free(bad);
-    SDL_free(link);
-    SDL_free(t);
 }
 
 /* Parses one inline text; produces display text + spans. */
@@ -1712,7 +1248,7 @@ static void process_inline(Builder *bd, TSParser *parser, int block, uint32_t ra
         sp->start = s0;
         sp->len = e0 - s0;
     }
-    link_bare_urls(doc, *text, len, in.span_first);
+    autolink_bare_urls(doc, *text, len, in.span_first);
     *span_count = doc->span_count - in.span_first;
 }
 
@@ -1722,223 +1258,6 @@ static Document *fail(Document *doc, const char *what)
 {
     SDL_asprintf(&doc->error, "%s: %s", what, SDL_GetError());
     return doc;
-}
-
-/* ------------------------------------------------- code highlighting -- */
-
-/* Syntax highlighting of fenced code (spans with colour classes). Most of
- * the time goes into compiling each language's highlight query once (35 ms
- * for C#), so the languages run in parallel: one thread per language, each
- * with its own span list, merged in block order at the end. doc->strings is
- * not modified meanwhile, so the threads can read it. */
-typedef struct HlJob {
-    Document *doc;
-    const int16_t *owner; /* per block: index of the job that highlights it */
-    int16_t self;
-    Span *spans;
-    uint32_t count, cap;
-} HlJob;
-
-static void highlight_job(HlJob *j)
-{
-    Document *doc = j->doc;
-    for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        if (j->owner[i] != j->self) continue;
-        /* Offsets into this job's span list until the merge. */
-        b->span_first = j->count;
-        highlight_code(document_str(doc, b->lang), b->lang_len,
-                       document_str(doc, b->text), b->text_len,
-                       &j->spans, &j->count, &j->cap);
-        b->span_count = j->count - b->span_first;
-        TIMING_MARK("highlight %.*s block (%u bytes)", (int)b->lang_len, document_str(doc, b->lang),
-                    b->text_len);
-    }
-}
-
-typedef struct HlPool {
-    HlJob *jobs;
-    int count;
-    SDL_AtomicInt next;
-} HlPool;
-
-static void run_highlight_jobs(HlPool *pool)
-{
-    for (;;) {
-        int k = SDL_AddAtomicInt(&pool->next, 1);
-        if (k >= pool->count) break;
-        highlight_job(&pool->jobs[k]);
-    }
-}
-
-static int SDLCALL highlight_worker(void *arg)
-{
-    TIMING_THREAD("hl");
-    run_highlight_jobs(arg);
-    return 0;
-}
-
-static void highlight_blocks(Document *doc)
-{
-    /* One job per language the document's code blocks use, however many;
-     * aliases ("cs", "csharp") share one, so its query compiles once.
-     * Blocks in languages without highlighting ("math", "mermaid") get none. */
-    const int nlang = highlight_lang_count();
-    int16_t *job_of = SDL_malloc(sizeof(int16_t) * (size_t)nlang);
-    int16_t *owner = SDL_malloc(sizeof(int16_t) * (size_t)(doc->block_count ? doc->block_count : 1));
-    HlJob *jobs = SDL_calloc((size_t)nlang, sizeof(HlJob));
-    SDL_Thread **threads = SDL_calloc((size_t)nlang, sizeof(SDL_Thread *));
-    if (!job_of || !owner || !jobs || !threads) {
-        SDL_free(job_of);
-        SDL_free(owner);
-        SDL_free(jobs);
-        SDL_free(threads);
-        return;
-    }
-    for (int k = 0; k < nlang; ++k) job_of[k] = -1;
-    int njobs = 0;
-    for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        owner[i] = -1;
-        if (b->kind != BLOCK_CODE || !b->lang_len) continue;
-        const int id = highlight_lang_id(document_str(doc, b->lang), b->lang_len);
-        if (id < 0) continue;
-        if (job_of[id] < 0) {
-            jobs[njobs] = (HlJob){doc, owner, (int16_t)njobs, NULL, 0, 0};
-            job_of[id] = (int16_t)njobs++;
-        }
-        owner[i] = job_of[id];
-    }
-    SDL_free(job_of);
-    if (njobs == 0) {
-        SDL_free(owner);
-        SDL_free(jobs);
-        SDL_free(threads);
-        return;
-    }
-
-    /* A few workers take languages from the list until it is empty; the
-     * loader is one of them. Not one thread per language: on a busy start
-     * that would crowd out the font and main threads. */
-    HlPool pool = {jobs, njobs, {0}};
-    /* Main, font and unpack threads are busy too at this point. */
-    int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, njobs - 1);
-    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", &pool);
-    TIMING_MARK("start highlighting (%d languages, %d threads)", njobs, extra + 1);
-    run_highlight_jobs(&pool);
-    for (int k = 0; k < extra; ++k) {
-        if (threads[k]) SDL_WaitThread(threads[k], NULL);
-    }
-    TIMING_MARK("wait for highlighting");
-
-    /* Merge: every block's spans move to the end of doc->spans. */
-    for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        if (owner[i] < 0) continue;
-        const HlJob *j = &jobs[owner[i]];
-        const uint32_t first = b->span_first, n = b->span_count;
-        b->span_first = doc->span_count;
-        b->span_count = 0;
-        for (uint32_t s = 0; s < n; ++s) {
-            GROW(doc->spans, doc->span_count, doc->span_cap, 256);
-            doc->spans[doc->span_count++] = j->spans[first + s];
-            b->span_count++;
-        }
-    }
-    for (int k = 0; k < njobs; ++k) SDL_free(jobs[k].spans);
-    SDL_free(jobs);
-    SDL_free(threads);
-    SDL_free(owner);
-}
-
-/* ------------------------------------------------- front matter links -- */
-
-/* Length of the http:// or https:// URL at t[i], 0 if there is none. Ends
- * at whitespace, quotes and angle brackets; trailing punctuation and
- * unbalanced closing brackets are not part of it ("see https://x.org.",
- * "[https://a, https://b]"). */
-static uint32_t url_at(const char *t, uint32_t i, uint32_t n)
-{
-    if (i > 0) {
-        unsigned char p = (unsigned char)t[i - 1];
-        if (SDL_isalnum(p) || p == '_' || p == '/' || p == '.' || p == '-') return 0;
-    }
-    uint32_t k;
-    if (n - i >= 8 && SDL_strncasecmp(t + i, "https://", 8) == 0) k = i + 8;
-    else if (n - i >= 7 && SDL_strncasecmp(t + i, "http://", 7) == 0) k = i + 7;
-    else return 0;
-    const uint32_t host = k;
-    while (k < n) {
-        unsigned char c = (unsigned char)t[k];
-        if (c <= ' ' || c == '"' || c == '\'' || c == '<' || c == '>' || c == '`' || c == 0x7f) break;
-        k++;
-    }
-    for (;;) {
-        if (k <= host) return 0;
-        char c = t[k - 1];
-        if (SDL_strchr(".,;:!?*", c)) { k--; continue; }
-        char open = c == ')' ? '(' : c == ']' ? '[' : c == '}' ? '{' : 0;
-        if (open) {
-            int depth = 0;
-            for (uint32_t q = host; q < k; ++q) depth += t[q] == open ? 1 : t[q] == c ? -1 : 0;
-            if (depth < 0) { k--; continue; }
-        }
-        break;
-    }
-    return k - i;
-}
-
-/* Turns the URLs of autolink blocks (YAML front matter) into link spans,
- * keeping their syntax colour; the url points into the block's own text. */
-static void link_urls(Document *doc)
-{
-    for (int bi = 0; bi < doc->block_count; ++bi) {
-        Block *b = &doc->blocks[bi];
-        if (!b->autolink || b->text_len == 0) continue;
-        const char *t = document_str(doc, b->text);
-        const uint32_t n = b->text_len;
-        uint32_t *link = NULL; /* per byte: 1 + start of its URL, 0 = none */
-        for (uint32_t i = 0; i < n;) {
-            uint32_t len = (t[i] == 'h' || t[i] == 'H') ? url_at(t, i, n) : 0;
-            if (!len) { i++; continue; }
-            if (!link && !(link = SDL_calloc(n, sizeof(uint32_t)))) return;
-            for (uint32_t k = i; k < i + len; ++k) link[k] = i + 1;
-            i += len;
-        }
-        if (!link) continue;
-        uint8_t *cls = SDL_calloc(n, 1);
-        if (!cls) { SDL_free(link); return; }
-        for (uint32_t s = 0; s < b->span_count; ++s) {
-            const Span *sp = &doc->spans[b->span_first + s];
-            for (uint32_t k = sp->start; k < sp->start + sp->len && k < n; ++k) cls[k] = sp->color;
-        }
-        /* The new list goes to the end of doc->spans; the old one is left
-         * unused. */
-        const uint32_t first = doc->span_count;
-        for (uint32_t i = 0; i < n;) {
-            uint32_t j = i;
-            while (j < n && cls[j] == cls[i] && link[j] == link[i]) j++;
-            if (cls[i] || link[i]) {
-                GROW(doc->spans, doc->span_count, doc->span_cap, 256);
-                Span *sp = &doc->spans[doc->span_count++];
-                SDL_zerop(sp);
-                sp->start = i;
-                sp->len = j - i;
-                sp->color = cls[i];
-                if (link[i]) {
-                    const uint32_t us = link[i] - 1;
-                    sp->style = ST_LINK;
-                    sp->url = b->text + us;
-                    sp->url_len = url_at(t, us, n);
-                }
-            }
-            i = j;
-        }
-        b->span_first = first;
-        b->span_count = doc->span_count - first;
-        SDL_free(cls);
-        SDL_free(link);
-    }
 }
 
 /* ------------------------------------------------- [[_TOC_]] -- */
@@ -2203,9 +1522,9 @@ static Document *parse(Document *doc)
     doc->block_count = kept;
 
     build_toc(doc);
-    highlight_blocks(doc);
+    highlight_document(doc);
     TIMING_MARK("highlighting merged");
-    link_urls(doc);
+    autolink_front_matter(doc);
     TIMING_MARK("find links (URLs, e-mail addresses)");
 
     SDL_free(bd.pending);

@@ -1,4 +1,5 @@
 #include "highlight.h"
+#include "document_internal.h"
 #include "regex.h"
 #include "timing.h"
 
@@ -644,4 +645,131 @@ static void lex_gherkin(const char *code, size_t len, uint8_t *cls)
         }
         i = end + 1;
     }
+}
+
+/* ------------------------------------------------- code highlighting -- */
+
+/* Syntax highlighting of fenced code (spans with colour classes). Most of
+ * the time goes into compiling each language's highlight query once (35 ms
+ * for C#), so the languages run in parallel: one thread per language, each
+ * with its own span list, merged in block order at the end. doc->strings is
+ * not modified meanwhile, so the threads can read it. */
+typedef struct HlJob {
+    Document *doc;
+    const int16_t *owner; /* per block: index of the job that highlights it */
+    int16_t self;
+    Span *spans;
+    uint32_t count, cap;
+} HlJob;
+
+static void highlight_job(HlJob *j)
+{
+    Document *doc = j->doc;
+    for (int i = 0; i < doc->block_count; ++i) {
+        Block *b = &doc->blocks[i];
+        if (j->owner[i] != j->self) continue;
+        /* Offsets into this job's span list until the merge. */
+        b->span_first = j->count;
+        highlight_code(document_str(doc, b->lang), b->lang_len,
+                       document_str(doc, b->text), b->text_len,
+                       &j->spans, &j->count, &j->cap);
+        b->span_count = j->count - b->span_first;
+        TIMING_MARK("highlight %.*s block (%u bytes)", (int)b->lang_len, document_str(doc, b->lang),
+                    b->text_len);
+    }
+}
+
+typedef struct HlPool {
+    HlJob *jobs;
+    int count;
+    SDL_AtomicInt next;
+} HlPool;
+
+static void run_highlight_jobs(HlPool *pool)
+{
+    for (;;) {
+        int k = SDL_AddAtomicInt(&pool->next, 1);
+        if (k >= pool->count) break;
+        highlight_job(&pool->jobs[k]);
+    }
+}
+
+static int SDLCALL highlight_worker(void *arg)
+{
+    TIMING_THREAD("hl");
+    run_highlight_jobs(arg);
+    return 0;
+}
+
+void highlight_document(Document *doc)
+{
+    /* One job per language the document's code blocks use, however many;
+     * aliases ("cs", "csharp") share one, so its query compiles once.
+     * Blocks in languages without highlighting ("math", "mermaid") get none. */
+    const int nlang = highlight_lang_count();
+    int16_t *job_of = SDL_malloc(sizeof(int16_t) * (size_t)nlang);
+    int16_t *owner = SDL_malloc(sizeof(int16_t) * (size_t)(doc->block_count ? doc->block_count : 1));
+    HlJob *jobs = SDL_calloc((size_t)nlang, sizeof(HlJob));
+    SDL_Thread **threads = SDL_calloc((size_t)nlang, sizeof(SDL_Thread *));
+    if (!job_of || !owner || !jobs || !threads) {
+        SDL_free(job_of);
+        SDL_free(owner);
+        SDL_free(jobs);
+        SDL_free(threads);
+        return;
+    }
+    for (int k = 0; k < nlang; ++k) job_of[k] = -1;
+    int njobs = 0;
+    for (int i = 0; i < doc->block_count; ++i) {
+        Block *b = &doc->blocks[i];
+        owner[i] = -1;
+        if (b->kind != BLOCK_CODE || !b->lang_len) continue;
+        const int id = highlight_lang_id(document_str(doc, b->lang), b->lang_len);
+        if (id < 0) continue;
+        if (job_of[id] < 0) {
+            jobs[njobs] = (HlJob){doc, owner, (int16_t)njobs, NULL, 0, 0};
+            job_of[id] = (int16_t)njobs++;
+        }
+        owner[i] = job_of[id];
+    }
+    SDL_free(job_of);
+    if (njobs == 0) {
+        SDL_free(owner);
+        SDL_free(jobs);
+        SDL_free(threads);
+        return;
+    }
+
+    /* A few workers take languages from the list until it is empty; the
+     * loader is one of them. Not one thread per language: on a busy start
+     * that would crowd out the font and main threads. */
+    HlPool pool = {jobs, njobs, {0}};
+    /* Main, font and unpack threads are busy too at this point. */
+    int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, njobs - 1);
+    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", &pool);
+    TIMING_MARK("start highlighting (%d languages, %d threads)", njobs, extra + 1);
+    run_highlight_jobs(&pool);
+    for (int k = 0; k < extra; ++k) {
+        if (threads[k]) SDL_WaitThread(threads[k], NULL);
+    }
+    TIMING_MARK("wait for highlighting");
+
+    /* Merge: every block's spans move to the end of doc->spans. */
+    for (int i = 0; i < doc->block_count; ++i) {
+        Block *b = &doc->blocks[i];
+        if (owner[i] < 0) continue;
+        const HlJob *j = &jobs[owner[i]];
+        const uint32_t first = b->span_first, n = b->span_count;
+        b->span_first = doc->span_count;
+        b->span_count = 0;
+        for (uint32_t s = 0; s < n; ++s) {
+            GROW(doc->spans, doc->span_count, doc->span_cap, 256);
+            doc->spans[doc->span_count++] = j->spans[first + s];
+            b->span_count++;
+        }
+    }
+    for (int k = 0; k < njobs; ++k) SDL_free(jobs[k].spans);
+    SDL_free(jobs);
+    SDL_free(threads);
+    SDL_free(owner);
 }
