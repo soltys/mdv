@@ -46,6 +46,27 @@ The output folder holds mdv.exe only. Everything else the build produces
 (dependency libraries, PDBs, pixelart.exe) goes to `artifacts/` next to it,
 e.g. `build/vs2026/artifacts/Release`.
 
+## Tests
+
+The tests run through CTest. On Windows:
+
+```bat
+cmake --workflow --preset test
+```
+
+builds Release with the `vs2026` preset and runs `ctest --preset default`
+(unit, parse, render and fuzz-replay tests). On Linux (WSL or a container,
+for development only) the `linux` and `linux-asan` presets build with Ninja
+and also run the whole-app test in SDL's offscreen driver:
+
+```sh
+cmake --workflow --preset linux        # or linux-asan (ASan + UBSan)
+```
+
+`MDV_UPDATE_GOLDEN=1` rewrites the expected parse dumps and render pictures;
+`-DMDV_BUILD_TESTS=OFF` leaves the tests out. Details in
+[architecture.md](architecture.md#tests) and `CLAUDE.md`.
+
 ## Installing a build
 
 mdv.exe is self-contained, so installing copies that one file. The default

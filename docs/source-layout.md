@@ -2,21 +2,30 @@
 
 | File | Purpose |
 | --- | --- |
-| `src/main.c` | Startup, event loop, split layout, input routing, F1 help |
-| `src/cli.c` | Command line options, `--help` / `--version` text, console handling |
+| `src/main.c` | `main()`: calls `app_main()` |
+| `src/app.c` | The global `App`: startup, event loop, pane layout, frame drawing, settings |
+| `src/input.c`, `src/keymap.c`, `src/actions.c` | Event routing; the one key binding table (also F1 help and `--help`); what each action does |
+| `src/tabs.c`, `src/loader.c` | Open files (one tab each, history); worker threads that read and parse them |
+| `src/editpane.c`, `src/navigate.c` | Editor pane (Neovim / Notepad, scroll sync); links, anchors, back / forward |
+| `src/search.c`, `src/help.c`, `src/overlays.c` | Preview search; F1 overlay; toast, link status, tooltips |
+| `src/autoscroll.c`, `src/paths.c` | Middle-click scrolling; path helpers |
+| `src/platform.h`, `src/platform_win32.c`, `src/platform_posix.c` | OS calls: console, stdin, process hardening and relaunch, pipes, new console, HTTP |
+| `src/cli.c` | Command line options, `--help` / `--version` text |
 | `src/chrome.c` | Custom title bar (window procedure wrapper, buttons, Snap Layouts) |
-| `src/tabs.c`, `src/outline.c` | Tab strip; outline panel (Ctrl+Shift+T) |
+| `src/tabbar.c`, `src/outline.c` | Tab strip; outline panel (Ctrl+Shift+T) |
 | `src/settings.c` | settings.ini: theme, font, zoom, text size, split, window place |
 | `src/watch.c` | Reload when the open file changes on disk |
 | `src/links.c`, `src/slug.c` | Where local links and images point; GitHub-style heading anchors |
 | `src/export.c` | Headless `--png` rendering |
 | `src/clipboard.c` | Copy as rich text (Windows HTML Format) and plain text |
 | `src/document.c` | tree-sitter block + inline parsing into blocks and styled spans |
-| `src/view.c` | Rich-text layout engine and preview drawing |
+| `src/html.c`, `src/autolink.c` | HTML tag, entity and colour helpers; GFM bare autolinks and front matter links |
+| `src/view.c` | Rich-text layout engine and scrolling |
+| `src/view_draw.c`, `src/view_select.c`, `src/view_copy.c` | Preview drawing; selection, search highlights; rich copy (HTML) |
 | `src/texmath.c` | TeX math typesetting with the OpenType MATH table |
 | `src/mermaid_*.c` | Native Mermaid diagrams: parse, layout, draw |
 | `src/diagram.c` | Links that open other diagram code blocks on mermaid.live / kroki.io |
-| `src/highlight.c`, `src/regex.c` | Code block highlighting with tree-sitter queries |
+| `src/highlight.c`, `src/regex.c` | Code block highlighting with tree-sitter queries (languages in parallel) |
 | `src/grammar_pack.c`, `tools/ts_pack.c` | Compressed grammar parse tables: unpacking at run time, packing at build time |
 | `src/nvim.c`, `src/msgpack.c` | Neovim process and msgpack-RPC UI client |
 | `src/editor.c` | Draws Neovim's grid |
@@ -33,5 +42,7 @@
 | `nvim/init.lua` | Config of the embedded Neovim (see [editor.md](editor.md)) |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
-| `.github/workflows/ci.yml` | Windows build, installer, releases and winget submission (Komac) |
+| `.github/workflows/ci.yml` | Windows build, installer, releases and winget branch (manual runs only) |
+| `tests/` | CTest suites: unit, parse, render, fuzz, app (see [building.md](building.md#tests)) |
+| `CLAUDE.md`, [architecture.md](architecture.md) | How to work on the code; threads, data flow, decisions |
 | `art/` | PICO-8 sprite sheets and the PNGs generated from them by [pixelart](https://github.com/soltys/pixelart) |

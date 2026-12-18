@@ -255,7 +255,7 @@ Polish text: Zażółć gęślą jaźń. ZAŻÓŁĆ GĘŚLĄ JAŹŃ.
   or any tag's `id="..."` further down
 - From the repository root: [README](/README.md) (the folder that holds `.git`,
   as on GitHub and Azure DevOps)
-- A source file at a line: [main.c, line 42](../src/main.c#L42)
+- A source file at a line: [app.c, line 42](../src/app.c#L42)
 - A folder: [the art folder](../art/)
 
 Click a link in the preview to open it: web and `mailto:` links open in

@@ -1,0 +1,107 @@
+# Architecture
+
+How mdv fits together, and why some things are the way they are. For a
+file-by-file list see [source-layout.md](source-layout.md); for startup in
+detail see [startup.md](startup.md).
+
+## Layers
+
+```
+main.c            int main() -> app_main()
+app layer         app.c input.c actions.c tabs.c loader.c editpane.c
+                  navigate.c search.c help.c overlays.c keymap.c
+                  (share the global `App app`, see app.h)
+widgets           view*.c  editor.c  notepad.c  tabbar.c  outline.c  chrome.c
+model             document.c html.c autolink.c highlight.c texmath.c
+                  mermaid_*.c  slug.c  links.c
+resources         fonts.c text.c colr.c emoji.c images.c assets.c grammar_pack.c
+outside world     platform.h (platform_win32.c / platform_posix.c), nvim.c
+                  msgpack.c watch.c clipboard.c settings.c cli.c userpath.c
+```
+
+Only the app layer knows about `app`. Everything below gets what it needs
+as arguments, which is what lets the tests link `mdv_core` (every file but
+`main.c`) and drive the parser, the layout and the renderer without a
+window.
+
+## From file to pixels
+
+1. **Read and parse** (loader thread, `loader.c`): the file is read and
+   `document_parse()` turns it into a `Document`: a flat array of `Block`s
+   (paragraph, heading, code, rule, table, HTML), each with its display text
+   and a range of `Span`s (styled byte ranges) in shared arrays. All strings
+   live in one buffer, `Document.strings`, addressed by offset. tree-sitter
+   parses blocks; each block's inline text is parsed separately with the
+   inline grammar. Code blocks are highlighted here too (`highlight.c`, one
+   worker per language). A `Document` is immutable once built.
+2. **Hand-over** (main thread): finished documents go on a lock-free list;
+   the main loop takes them (`loader_take_documents`) and gives each to the
+   tab it was read for.
+3. **Layout** (main thread, `view.c`): the `View` turns blocks into items
+   and fragments (`Frag`, a run of text in one font at one position). Only
+   the visible part is laid out before a frame; the rest is laid out in
+   slices while the app is idle, so long documents open at once.
+4. **Draw** (main thread, `view_draw.c`): fragments become `TTF_Text`
+   objects the first time they are drawn, through mdv's own text engine
+   (`text.c`, subpixel glyphs in two blend passes). Images, emoji, math and
+   Mermaid diagrams are drawn by their own modules.
+
+Editing in the Neovim pane sends the buffer text back (msgpack-RPC on a
+reader thread, `nvim.c`); the loader re-parses it on its parse thread and
+the view swaps documents, keeping the scroll position.
+
+## Threads
+
+| Thread | Started by | Does |
+| --- | --- | --- |
+| main | SDL | events, layout, drawing; the only thread that touches `app`, SDL video and `TTF_Text` |
+| `mdv-fonts` | `loader_start_fonts` | TTF_Init, FreeType/HarfBuzz, the first fonts |
+| `mdv-unpack` | `asset_prefetch` | unpacks zstd-compressed fonts |
+| loader / `mdv-preload` / parse | `loader.c` | read + parse documents |
+| `mdv-grammar` | `document.c` | unpacks the inline grammar while the block parse runs |
+| `mdv-highlight` | `highlight_document` | highlighting, a few workers taking languages from a list |
+| `mdv-image` | `images.c` | decodes (and on Windows downloads) images |
+| `mdv-nvim`, `mdv-nvim-rpc` | `nvim.c` | starts Neovim; reads its msgpack-RPC output |
+| `mdv-watch` | `watch.c` | waits for changes to open files |
+
+Workers never call SDL video functions. They wake the main loop with an SDL
+user event (`app.wake_event`; codes in `app.h`, `watch.h`, `notepad.h`).
+
+## Input
+
+`input.c` routes every SDL event. A key goes through `keymap_find()`
+(`keymap.c`): one table says which key does which `Action` in which
+situation (viewer focused, both panes shown, ...), and the same table
+produces the F1 help and the shortcut part of `mdv --help`. `actions.c`
+carries the actions out; title bar buttons call the same functions.
+
+## Tests
+
+All tests run under CTest (`tests/`, labels `unit`, `parse`, `render`,
+`fuzz`, `app`). The parse tests compare a text dump of the `Document`; the
+render tests compare `mdv --png` output with golden PNGs; the app test runs
+the whole app with SDL's offscreen video driver and drives it through the
+`app.wait_event` hook. See [CLAUDE.md](../CLAUDE.md) for the commands.
+
+## Decisions
+
+Choices that look odd without their reason. Newest last.
+
+| Decision | Why |
+| --- | --- |
+| C11 + SDL3, MSVC only, one static `mdv.exe` | Fast start, nothing to install; Linux builds exist for tests |
+| Dependencies via FetchContent, pinned tarballs, no submodules | Reproducible, one `cmake` command, hashes checked |
+| Neovim embedded (`nvim --embed`, ext_linegrid), started on first use | Real Vim editing without slowing the viewer's start; Notepad pane as fallback when nvim is missing |
+| App shortcuts on Ctrl+Shift, not Ctrl+Alt | AltGr is Ctrl+Alt on Polish keyboards (ó, ś) |
+| Fonts and grammar tables zstd-packed in the exe, unpacked on workers | Smaller exe maps and scans faster (antivirus cost grows with size) |
+| Direct3D 11 renderer by default | Measured on the maintainer's machine; `--renderer` picks another |
+| No hinting for text, full hinting for mono; own subpixel text engine | Unhinted fonts looked boxy with the autohinter; mono needs integer advances for the editor grid |
+| Emoji as COLRv1 painted with HarfBuzz raster | Smaller than the SVG copy and draws faster |
+| Math typeset with Noto Sans Math's MATH table | No TeX engine, no network |
+| Mermaid flowcharts and sequence diagrams drawn natively | Works offline, no browser |
+| Console subsystem exe that detaches its viewer | Shells wait for `--png` / `--help` output, yet the prompt returns when a window opens |
+| Settings in `%LOCALAPPDATA%\soltys\mdv\settings.ini` | Installer's folder; read without loading shell32 |
+| Everything but `main.c` in the `mdv_core` library | Tests link the same code the app runs |
+| One keymap table | Keys, F1 help and `--help` cannot drift apart |
+| OS calls behind `platform.h` | Feature code stays free of `#ifdef _WIN32`; Linux test builds link a stub side |
+| Tests run only through CTest | One way to run them, on Windows and Linux alike |
