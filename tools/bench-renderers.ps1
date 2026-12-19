@@ -25,6 +25,8 @@
     default and says so) is reported and skipped from then on.
 
     Output, in -OutDir (default build\bench\<date-time>):
+        report.md     a few KB summing the session up (read it, or hand it to
+                      an LLM): renderers, files, phases, slowest steps
         logs\<renderer>\<file>-<round>.log  each run's raw report
         runs.csv      one row per run: first full render, time before main(),
                       the main-thread steps (SDL_Init, window, renderer, ...)
@@ -97,11 +99,11 @@ if (-not $Exe) {
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
 if (-not $Files) { $Files = @(Join-Path $repo 'docs/*.md') }
-$fileList = @(foreach ($f in $Files) {
+$fileList = @(@(foreach ($f in $Files) {
     $found = @(Resolve-Path -Path $f -ErrorAction SilentlyContinue | ForEach-Object Path)
     if (-not $found) { throw "No file matches '$f'" }
     $found
-}) | Sort-Object -Unique
+}) | Sort-Object -Unique)
 
 if (-not $OutDir) { $OutDir = Join-Path $repo ('build/bench/' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 $OutDir = [IO.Path]::GetFullPath($OutDir)
@@ -283,18 +285,165 @@ $summary = @(foreach ($g in ($rows | Where-Object { -not $_.Warmup -and $_.Statu
     }
 })
 
+$onWindows = $IsWindows -or $env:OS -eq 'Windows_NT'
+$meta = [ordered]@{
+    session = $session; date = (Get-Date).ToString('o'); exe = $Exe; version = $version
+    machine = [Environment]::MachineName; os = [Environment]::OSVersion.VersionString
+    cpu = $(if ($onWindows) { (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1).Name })
+    cores = [Environment]::ProcessorCount
+    gpu = $(if ($onWindows) { @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object Name) })
+    params = [ordered]@{ renderers = $Renderers; files = $fileList; runs = $Runs; warmup = $Warmup
+                         settle = $Settle; pause = $Pause; mdvArgs = $MdvArgs }
+}
+
 $rows | Export-Csv -LiteralPath (Join-Path $OutDir 'runs.csv') -NoTypeInformation -Encoding utf8
 $allMarks | Export-Csv -LiteralPath (Join-Path $OutDir 'marks.csv') -NoTypeInformation -Encoding utf8
 $summary | Export-Csv -LiteralPath (Join-Path $OutDir 'summary.csv') -NoTypeInformation -Encoding utf8
-[ordered]@{
-    session = $session; date = (Get-Date).ToString('o'); exe = $Exe; version = $version
-    machine = [Environment]::MachineName; os = [Environment]::OSVersion.VersionString
-    cpu = $(if ($IsWindows -or $env:OS -eq 'Windows_NT') { (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1).Name })
-    gpu = $(if ($IsWindows -or $env:OS -eq 'Windows_NT') { @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object Name) })
-    params = [ordered]@{ renderers = $Renderers; files = $fileList; runs = $Runs; warmup = $Warmup
-                         settle = $Settle; pause = $Pause; mdvArgs = $MdvArgs }
-    summary = $summary; runs = $rows; marks = $allMarks
-} | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutDir 'results.json') -Encoding utf8
+$json = [ordered]@{}
+foreach ($k in $meta.Keys) { $json[$k] = $meta[$k] }
+$json.summary = $summary; $json.runs = $rows; $json.marks = $allMarks
+$json | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutDir 'results.json') -Encoding utf8
+
+# ---------------------------------------------------------- report.md --
+# A few KB that sum the whole session up: small enough to read at a glance
+# or to hand to an LLM in one piece. Measured, finished runs only.
+
+function Fmt($v) { if ($null -eq $v) { '-' } else { ([double]$v).ToString('0.0', $invariant) } }
+function Med([object[]]$v) { $st = Stats ([double[]]@($v | Where-Object { $null -ne $_ })); if ($st) { $st.Median } }
+function Spread([object[]]$v) {
+    $st = Stats ([double[]]@($v | Where-Object { $null -ne $_ }))
+    if ($st) { '{0} ({1}-{2})' -f (Fmt $st.Median), (Fmt $st.Min), (Fmt $st.Max) } else { '-' }
+}
+function Table([string[]]$head, [object[]]$body) {
+    '| ' + ($head -join ' | ') + ' |'
+    '|' + (($head | ForEach-Object { ' --- ' }) -join '|') + '|'
+    foreach ($b in $body) { '| ' + (($b | ForEach-Object { if ($null -eq $_ -or "$_" -eq '') { '-' } else { "$_" } }) -join ' | ') + ' |' }
+}
+
+$good = @($rows | Where-Object { -not $_.Warmup -and $_.Status -eq 'ok' -and -not $_.Fallback })
+$goodRuns = @{}; foreach ($g in $good) { $goodRuns[$g.Run] = $g }
+$used = @($Renderers | Where-Object { -not $skip.ContainsKey($_) -and (@($good | ForEach-Object Renderer) -contains $_) })
+$byRenderer = @{}; foreach ($r in $used) { $byRenderer[$r] = @($good | Where-Object Renderer -eq $r) }
+
+$md = [Collections.Generic.List[string]]::new()
+$md.Add("# mdv renderer benchmark $session")
+$md.Add('')
+$md.Add('All times in ms. "First render" = process creation to the first full render of the page')
+$md.Add('(the window shows the real page). Medians over the measured rounds; warm-up rounds,')
+$md.Add('failed runs and renderer fallbacks are left out. "a (b-c)" = median (min-max).')
+$md.Add('')
+$md.Add('## Setup')
+$md.Add('')
+$md.Add("- mdv: $(($version -split "`n")[0]) ($Exe)")
+$md.Add("- machine: $($meta.machine); $($meta.os); $($meta.cpu) ($($meta.cores) logical cores)")
+if ($meta.gpu) { $md.Add("- GPU: $($meta.gpu -join '; ')") }
+$md.Add("- rounds: $Warmup warm-up + $Runs measured; files: $($fileList.Count); extra mdv options: $(if ($MdvArgs) { $MdvArgs -join ' ' } else { 'none' })")
+$md.Add("- runs: $($rows.Count) total, $($good.Count) used")
+foreach ($r in $skip.Keys) {
+    $fb = $rows | Where-Object { $_.Renderer -eq $r -and $_.Fallback } | Select-Object -First 1
+    $md.Add("- $r is not available here: mdv fell back to $($fb.RendererUsed); not measured")
+}
+foreach ($g in ($rows | Where-Object { $_.Status -ne 'ok' } | Group-Object Renderer, Status)) {
+    $md.Add("- $($g.Count) run(s) $($g.Group[0].Renderer): $($g.Group[0].Status)")
+}
+$md.Add('')
+
+$md.Add('## First render by renderer, all files')
+$md.Add('')
+$md.AddRange([string[]](Table (@('Renderer', 'Runs', 'Median', 'Mean', 'Min', 'Max', 'StdDev')) @(
+    foreach ($r in $used) {
+        $st = Stats ([double[]]@($byRenderer[$r].FirstRenderMs))
+        , @($r, $byRenderer[$r].Count, (Fmt $st.Median), (Fmt $st.Mean), (Fmt $st.Min), (Fmt $st.Max), (Fmt $st.StdDev))
+    })))
+$md.Add('')
+
+$md.Add('## First render by file')
+$md.Add('')
+$md.AddRange([string[]](Table (@('File') + $used) @(
+    foreach ($f in ($good | Group-Object File | Sort-Object Name)) {
+        , (@($f.Name) + @(foreach ($r in $used) { Spread @($f.Group | Where-Object Renderer -eq $r | ForEach-Object FirstRenderMs) }))
+    })))
+$md.Add('')
+
+$md.Add('## Main-thread phases (median per run, all files)')
+$md.Add('')
+$md.Add('"before main()" is the wall time from process creation to main(); its CPU column is the')
+$md.Add('CPU mdv itself used then (Windows only, +-16 ms): far less than the wall time means the')
+$md.Add('wait was outside mdv (antivirus, loader). Step times include any waiting on that thread.')
+$md.Add('')
+$phases = [ordered]@{
+    'before main() wall' = 'BeforeMainMs'; 'before main() CPU' = 'BeforeMainCpuMs'; 'SDL_Init(VIDEO)' = 'SdlInitMs'
+    'create window (hidden)' = 'CreateWindowMs'; 'create renderer' = 'CreateRendererMs'
+    'wait for font thread' = 'WaitFontsMs'; 'show window' = 'ShowWindowMs'; 'first render' = 'FirstRenderMs'
+}
+$md.AddRange([string[]](Table (@('Phase') + $used) @(
+    foreach ($ph in $phases.Keys) {
+        , (@($ph) + @(foreach ($r in $used) { Spread @($byRenderer[$r] | ForEach-Object $phases[$ph]) }))
+    })))
+$md.Add('')
+
+# Steps: frame numbers, pixel sizes and the numbers in parentheses (sizes,
+# byte and block counts) become #, so the same step lines up across runs
+# and files; repeats within one run (every "open font ...", every frame)
+# are summed per run first.
+function Normalize([string]$what) {
+    $w = $what -replace '\bframe \d+', 'frame #' -replace '\b\d+(\.\d+)?px\b', '#px'
+    [regex]::Replace($w, '\(([^()]*\d[^()]*)\)', { param($m) '(' + ($m.Groups[1].Value -replace '\d+(\.\d+)?', '#') + ')' })
+}
+$perRun = @{}
+foreach ($mk in $allMarks) {
+    if ($mk.Later -or -not $goodRuns.ContainsKey($mk.Run)) { continue }
+    if ($mk.What -match '^(thread started|== first full render ==)$') { continue }
+    $key = "$($mk.Run)`t$($mk.Thread)`t$(Normalize $mk.What)"
+    $perRun[$key] = $(if ($perRun.ContainsKey($key)) { $perRun[$key] } else { 0.0 }) + $mk.StepMs
+}
+$steps = @{}
+foreach ($kv in $perRun.GetEnumerator()) {
+    $run, $thread, $what = $kv.Key -split "`t", 3
+    $id = "$thread`t$what`t$($goodRuns[[int]$run].Renderer)"
+    if (-not $steps.ContainsKey($id)) { $steps[$id] = [Collections.Generic.List[double]]::new() }
+    $steps[$id].Add($kv.Value)
+}
+$stepRows = foreach ($g in ($steps.Keys | Group-Object { ($_ -split "`t")[0..1] -join "`t" })) {
+    $thread, $what = $g.Name -split "`t", 2
+    $cells = [ordered]@{}; $top = 0.0
+    foreach ($r in $used) {
+        $id = "$thread`t$what`t$r"
+        $v = if ($steps.ContainsKey($id)) { Med @($steps[$id]) } else { $null }
+        $cells[$r] = $v
+        if ($null -ne $v -and $v -gt $top) { $top = $v }
+    }
+    [pscustomobject]@{ Thread = $thread; What = $what; Cells = $cells; Top = $top }
+}
+$md.Add('## Slowest steps (median ms per run, steps of 0.5 ms or more, top 40)')
+$md.Add('')
+$md.Add('Threads: main (window, renderer, drawing), fonts (font thread), loader (read, parse,')
+$md.Add('highlight), hl (more highlighting), unpack (other font faces), image. Only main-thread steps add up to the first')
+$md.Add('render; a worker step matters only if main waits for it ("wait for ...", "document ready").')
+$md.Add('')
+$md.AddRange([string[]](Table (@('Thread', 'Step') + $used) @(
+    foreach ($s in ($stepRows | Where-Object Top -ge 0.5 | Sort-Object Top -Descending | Select-Object -First 40)) {
+        , (@($s.Thread, ($s.What -replace '\|', '/')) + @(foreach ($r in $used) { Fmt $s.Cells[$r] }))
+    })))
+$md.Add('')
+
+$md.Add('## Workers per file (median over all renderers)')
+$md.Add('')
+$md.Add('When each worker thread put down its last startup mark, next to the first render.')
+$md.Add('')
+$threadsSeen = @($allMarks | Where-Object { -not $_.Later -and $_.Thread -notin 'main', '?' } | ForEach-Object Thread | Sort-Object -Unique)
+$md.AddRange([string[]](Table (@('File', 'first render') + @($threadsSeen | ForEach-Object { "$_ done" })) @(
+    foreach ($f in ($good | Group-Object File | Sort-Object Name)) {
+        $ids = @{}; foreach ($x in $f.Group) { $ids[$x.Run] = $true }
+        $marksF = @($allMarks | Where-Object { -not $_.Later -and $ids.ContainsKey($_.Run) })
+        , (@($f.Name, (Fmt (Med @($f.Group.FirstRenderMs)))) + @(foreach ($t in $threadsSeen) {
+            Fmt (Med @($marksF | Where-Object Thread -eq $t | Group-Object Run | ForEach-Object { ($_.Group | Measure-Object TotalMs -Maximum).Maximum }))
+        }))
+    })))
+$md.Add('')
+$md.Add('Raw data next to this file: runs.csv (one row per run), marks.csv (every timing line),')
+$md.Add('summary.csv, results.json, logs\<renderer>\<file>-<round>.log.')
+Set-Content -LiteralPath (Join-Path $OutDir 'report.md') -Value $md -Encoding utf8
 
 # Every session's runs in one file, for comparing builds and machines.
 $all = Join-Path (Split-Path -Parent $OutDir) 'all-runs.csv'
@@ -315,5 +464,6 @@ Write-Host ($pivot | Format-Table -AutoSize | Out-String -Width 200).TrimEnd()
 $failed = @($rows | Where-Object Status -ne 'ok')
 if ($failed) { Write-Warning "$($failed.Count) run(s) did not finish: see Status in runs.csv" }
 if ($skip.Count) { Write-Warning "Not available here: $($skip.Keys -join ', ')" }
+Write-Host "Report:  $(Join-Path $OutDir 'report.md')"
 Write-Host "Results: $OutDir"
 Write-Host "All sessions: $all"

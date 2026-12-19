@@ -121,7 +121,12 @@ cannot create (mdv then falls back to the default) is reported and skipped.
 layout, images), `-MdvArgs --dark` passes more options. Windows open and close
 one after another, so leave the machine alone while it runs.
 
-The results go to `build\bench\<date-time>\`: `logs\<renderer>\*.log` (each
+The results go to `build\bench\<date-time>\`. `report.md` sums the session
+up in a few KB (small enough to read at once or hand to an LLM): setup
+(mdv version, machine, CPU, GPU), first render per renderer and per file,
+the main-thread phases, the 40 slowest steps of every thread (numbers in step
+names folded to `#` so they line up across files) and when each worker
+thread finished. Next to it: `logs\<renderer>\*.log` (each
 raw report), `runs.csv` (one row per run: first full render, time and CPU
 before `main()`, SDL_Init, window, renderer, font wait, show window),
 `marks.csv` (every line of every report), `summary.csv` (median, mean, min,
