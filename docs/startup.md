@@ -94,7 +94,8 @@ the document finished, Neovim's first redraw) are appended as they happen.
 A toast in the window also shows the time to the first full render and the
 log file's path, so the result is visible even when mdv is started from
 Explorer; no toast and no log file means the build has no timing log (an
-installed `mdv.exe` on PATH may be an older build). Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
+installed `mdv.exe` on PATH may be an older build). `mdv --version` prints
+`startup timing log: on` in a build that has it. Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
 installing.
 
 ## Comparing renderers
@@ -110,7 +111,9 @@ pwsh tools/bench-renderers.ps1                 # docs\*.md x direct3d11, direct3
 pwsh tools/bench-renderers.ps1 -Renderers direct3d11,software -Files README.md,docs\features.md -Runs 10
 ```
 
-Each run is `mdv --renderer=NAME FILE` with stderr redirected to a file, so
+It first checks `mdv --version` for `startup timing log: on` and stops
+with the build commands if the build has no timing log. Each run is
+`mdv --renderer=NAME FILE` with stderr redirected to a file, so
 mdv stays attached and writes its report there; once the report is out the
 process is killed (so settings.ini is not rewritten between runs). Rounds go
 through every file and renderer before the next round starts, so a slow

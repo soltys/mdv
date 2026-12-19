@@ -111,6 +111,11 @@ $session = Split-Path -Leaf $OutDir
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 $version = (& $Exe --version 2>&1 | Out-String).Trim()
+if ($version -notmatch '(?m)^startup timing log: on') {
+    throw "$Exe has no startup timing log, so there is nothing to measure.`n" +
+          "Build it with: cmake --preset vs2026 -DMDV_TIMING_LOG=ON; cmake --build --preset release`n" +
+          "(mdv --version says 'startup timing log: on' when it has it; builds older than this check never say so.)"
+}
 
 # ------------------------------------------------------------ helpers --
 

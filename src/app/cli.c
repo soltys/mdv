@@ -106,7 +106,8 @@ static const char HELP_HEAD[] =
 "                        user PATH and exit; --path-remove[=DIR] takes it\n"
 "                        away. The installer uses these. Windows only.\n"
 "    -h, --help, /?      Show this help and exit (/h and /help work too).\n"
-"    -V, --version       Show the version of mdv and the build it came from,\n"
+"    -V, --version       Show the version of mdv and the build it came from\n"
+"                        (and \"startup timing log: on\" in builds that have it),\n"
 "                        then exit.\n"
 "    --                  Treat everything after this as a file name, even if it\n"
 "                        starts with '-'.\n"
@@ -194,7 +195,8 @@ static const char HELP_TAIL[] =
 "    %TEMP%\\mdv-timing.log, the debugger's output window and the console mdv\n"
 "    was started from (or stderr when redirected: mdv 2> timing.txt). Other\n"
 "    Release builds contain none of this code, so they show no\n"
-"    timing toast and write no log file.\n"
+"    timing toast and write no log file. mdv --version says \"startup timing\n"
+"    log: on\" when the build has it.\n"
 "\n"
 "EXIT STATUS\n"
 "    0   mdv was closed normally, or --help / --version was shown\n"
@@ -235,16 +237,22 @@ static void print_help(void)
 }
 
 /* mdv 0.2.0+51.gc9c4d40
- * build 51, commit c9c4d40 */
+ * build 51, commit c9c4d40
+ * startup timing log: on        (only in builds that have it) */
 static void print_version(void)
 {
+#if MDV_TIMING
+    const char *timing = "startup timing log: on\n";
+#else
+    const char *timing = "";
+#endif
     char *text = NULL;
     const char *commit = mdv_git_commit();
     if (*commit)
-        SDL_asprintf(&text, "mdv %s\nbuild %d, commit %s%s\n", mdv_version_full(),
-                     mdv_build_number(), commit, mdv_git_dirty() ? ", modified" : "");
+        SDL_asprintf(&text, "mdv %s\nbuild %d, commit %s%s\n%s", mdv_version_full(),
+                     mdv_build_number(), commit, mdv_git_dirty() ? ", modified" : "", timing);
     else
-        SDL_asprintf(&text, "mdv %s\n", mdv_version_full());
+        SDL_asprintf(&text, "mdv %s\n%s", mdv_version_full(), timing);
     print(text ? text : "mdv\n", false);
     SDL_free(text);
 }
