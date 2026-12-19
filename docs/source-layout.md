@@ -44,6 +44,7 @@ Files are grouped by layer in `src/` (see [architecture.md](architecture.md#laye
 | `src/platform/version.c`, `cmake/VersionInfo.cmake` | Version strings: number from `project()`, git build number and commit |
 | `cmake/Dependencies.cmake`, `cmake/Fonts.cmake`, `cmake/Grammars.cmake` | Fetched libraries, fonts (compression, trimming) and tree-sitter grammars |
 | `tools/font_trim.c` | Build-time font trimming (Nerd Font icons out of the non-Regular mono faces, one copy of the emoji) |
+| `tools/bench-renderers.ps1` | Startup benchmark: every renderer on every file, timing logs gathered into CSV / JSON (see [startup.md](startup.md#comparing-renderers)) |
 | `nvim/init.lua` | Config of the embedded Neovim (see [editor.md](editor.md)) |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |

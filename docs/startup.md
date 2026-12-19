@@ -96,3 +96,37 @@ log file's path, so the result is visible even when mdv is started from
 Explorer; no toast and no log file means the build has no timing log (an
 installed `mdv.exe` on PATH may be an older build). Turn the option off again (`-DMDV_TIMING_LOG=OFF`) before
 installing.
+
+## Comparing renderers
+
+`tools/bench-renderers.ps1` (PowerShell 7) starts a timing-log build many
+times, once per renderer and file per round, and gathers every report in one
+folder:
+
+```powershell
+cmake --preset vs2026 -DMDV_TIMING_LOG=ON
+cmake --build --preset release
+pwsh tools/bench-renderers.ps1                 # docs\*.md x direct3d11, direct3d12, opengl, software; 1 warm-up + 5 rounds
+pwsh tools/bench-renderers.ps1 -Renderers direct3d11,software -Files README.md,docs\features.md -Runs 10
+```
+
+Each run is `mdv --renderer=NAME FILE` with stderr redirected to a file, so
+mdv stays attached and writes its report there; once the report is out the
+process is killed (so settings.ini is not rewritten between runs). Rounds go
+through every file and renderer before the next round starts, so a slow
+moment of the machine does not land on one renderer only. A renderer SDL
+cannot create (mdv then falls back to the default) is reported and skipped.
+`-Exe` picks another build, `-Warmup` the rounds left out of the summary,
+`-Settle 2` keeps each window 2 s longer for the later events (background
+layout, images), `-MdvArgs --dark` passes more options. Windows open and close
+one after another, so leave the machine alone while it runs.
+
+The results go to `build\bench\<date-time>\`: `logs\<renderer>\*.log` (each
+raw report), `runs.csv` (one row per run: first full render, time and CPU
+before `main()`, SDL_Init, window, renderer, font wait, show window),
+`marks.csv` (every line of every report), `summary.csv` (median, mean, min,
+max and standard deviation per renderer and file) and `results.json` (all of
+it with the machine, CPU, GPU and mdv version). `runs.csv` rows are also
+appended to `build\bench\all-runs.csv`, so sessions (builds, machines) can be
+compared later. The script ends with a table of median first-render times,
+file by renderer.
