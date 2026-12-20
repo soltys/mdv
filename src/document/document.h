@@ -109,6 +109,10 @@ typedef struct Document {
     uint32_t tag;         /* id of the tab it was loaded for; 0 = the editor's buffer */
     int64_t mtime;        /* the file's modify time when it was read (0 = unknown) */
     struct Document *next_loaded; /* worker -> main thread hand-over list */
+    /* document_load_plain: code colours still being computed (highlight.h);
+     * document_take_colours applies them. NULL once applied, or when there
+     * is no code to colour. */
+    struct HighlightBatch *hl;
 } Document;
 
 /* Reads and parses a file. Thread-safe, intended for a worker thread.
@@ -118,6 +122,16 @@ typedef struct Document {
 void utf8_scrub(char *s);
 
 Document *document_load(const char *path);
+
+/* The same, but code blocks come without syntax colours: their colours are
+ * left to doc->hl, which the caller computes (highlight_batch_run on
+ * doc->hl, from any thread, even after handing doc on) so the page can be
+ * shown first. */
+Document *document_load_plain(const char *path);
+
+/* Main thread: gives the code blocks their colours once doc->hl is done.
+ * Returns true if it did (the document's layout is then out of date). */
+bool document_take_colours(Document *doc);
 
 /* Parses text already in memory; takes ownership of `text` (SDL_malloc). */
 Document *document_parse(const char *path, char *text, size_t len);

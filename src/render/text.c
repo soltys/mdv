@@ -142,6 +142,7 @@ typedef struct Engine {
     bool lcd_ok;   /* renderer has custom blending and subpixel is wanted */
     bool bgr;      /* BGR panel */
     bool force_gray;
+    bool software; /* SDL's software renderer */
     SDL_BlendMode clear_mode, add_mode;
     FT_Library ft;
     Atlas *atlas;
@@ -205,8 +206,13 @@ static Atlas *new_atlas(Engine *e)
     Atlas *a = (Atlas *)SDL_calloc(1, sizeof(*a));
     if (!a) return NULL;
     TSTAT_T0(t0);
+    /* SDL's software renderer RLE-encodes STATIC textures, and every
+     * SDL_UpdateTexture decodes the whole surface again, so the next draw
+     * re-encodes all 1024 x 1024 pixels: once per new glyph, tens of ms on
+     * a first page. STREAMING textures are left as plain pixels there. */
     a->texture = SDL_CreateTexture(e->renderer, SDL_PIXELFORMAT_ARGB8888,
-                                   SDL_TEXTUREACCESS_STATIC, ATLAS_SIZE, ATLAS_SIZE);
+                                   e->software ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_STATIC,
+                                   ATLAS_SIZE, ATLAS_SIZE);
     TSTAT_ADD(atlas_create, t0);
     TSTAT_INC(atlases);
     if (!a->texture) { SDL_free(a); return NULL; }
@@ -396,6 +402,7 @@ TTF_TextEngine *mdv_text_engine_create(SDL_Renderer *renderer)
     engine->DestroyText = destroy_text;
     engine->userdata = e;
     e->renderer = renderer;
+    e->software = SDL_strcmp(SDL_GetRendererName(renderer), SDL_SOFTWARE_RENDERER) == 0;
     e->next_engine = engines;
     engines = e;
     e->clear_mode = SDL_ComposeCustomBlendMode(

@@ -41,7 +41,15 @@ window.
    live in one buffer, `Document.strings`, addressed by offset. tree-sitter
    parses blocks; each block's inline text is parsed separately with the
    inline grammar. Code blocks are highlighted here too (`highlight.c`, one
-   worker per language). A `Document` is immutable once built.
+   worker per language). A `Document` is immutable once built, with one
+   exception: a page read for a tab that is not on screen yet
+   (`document_load_plain`) is handed over before its code is highlighted.
+   The loader then highlights a copy of the code (`HighlightBatch`, which
+   owns its text, so the main thread may free the document meanwhile) and
+   the main loop gives the code blocks their colours
+   (`loader_apply_colours`, `document_take_colours`) and lays the page out
+   again. Reloads of the page on screen and the editor's live preview stay
+   fully highlighted before hand-over, so their code never flashes plain.
 2. **Hand-over** (main thread): finished documents go on a lock-free list;
    the main loop takes them (`loader_take_documents`) and gives each to the
    tab it was read for.
@@ -67,7 +75,7 @@ the view swaps documents, keeping the scroll position.
 | `mdv-unpack` | `asset_prefetch` | unpacks zstd-compressed fonts |
 | loader / `mdv-preload` / parse | `loader.c` | read + parse documents |
 | `mdv-grammar` | `document.c` | unpacks the inline grammar while the block parse runs |
-| `mdv-highlight` | `highlight_document` | highlighting, a few workers taking languages from a list |
+| `mdv-highlight` | `highlight_batch_run` | highlighting, a few workers taking languages from a list |
 | `mdv-image` | `images.c` | decodes (and on Windows downloads) images |
 | `mdv-nvim`, `mdv-nvim-rpc` | `nvim.c` | starts Neovim; reads its msgpack-RPC output |
 | `mdv-watch` | `watch.c` | waits for changes to open files |

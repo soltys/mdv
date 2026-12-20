@@ -651,46 +651,58 @@ static void lex_gherkin(const char *code, size_t len, uint8_t *cls)
 
 /* Syntax highlighting of fenced code (spans with colour classes). Most of
  * the time goes into compiling each language's highlight query once (35 ms
- * for C#), so the languages run in parallel: one thread per language, each
- * with its own span list, merged in block order at the end. doc->strings is
- * not modified meanwhile, so the threads can read it. */
+ * for C#), so the languages run in parallel: one job per language, each
+ * with its own span list, merged in block order at the end.
+ *
+ * A batch owns a copy of the code it highlights, so it can run after the
+ * document has been handed to the main thread (and even after the main
+ * thread has freed it): the loader shows the page first and colours the
+ * code a moment later. */
+typedef struct HlBlock {
+    int block;             /* index in doc->blocks */
+    uint32_t lang, lang_len, code, code_len; /* offsets into the batch's text */
+    int16_t job;
+    uint32_t span_first, span_count; /* in its job's span list */
+} HlBlock;
+
 typedef struct HlJob {
-    Document *doc;
-    const int16_t *owner; /* per block: index of the job that highlights it */
+    HighlightBatch *batch;
     int16_t self;
     Span *spans;
     uint32_t count, cap;
 } HlJob;
 
+struct HighlightBatch {
+    SDL_AtomicInt refs, done;
+    char *text;
+    HlBlock *blocks;
+    int block_count;
+    HlJob *jobs;
+    int job_count;
+    SDL_AtomicInt next; /* job pool */
+};
+
 static void highlight_job(HlJob *j)
 {
-    Document *doc = j->doc;
-    for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        if (j->owner[i] != j->self) continue;
-        /* Offsets into this job's span list until the merge. */
-        b->span_first = j->count;
-        highlight_code(document_str(doc, b->lang), b->lang_len,
-                       document_str(doc, b->text), b->text_len,
+    HighlightBatch *b = j->batch;
+    for (int i = 0; i < b->block_count; ++i) {
+        HlBlock *hb = &b->blocks[i];
+        if (hb->job != j->self) continue;
+        hb->span_first = j->count;
+        highlight_code(b->text + hb->lang, hb->lang_len, b->text + hb->code, hb->code_len,
                        &j->spans, &j->count, &j->cap);
-        b->span_count = j->count - b->span_first;
-        TIMING_MARK("highlight %.*s block (%u bytes)", (int)b->lang_len, document_str(doc, b->lang),
-                    b->text_len);
+        hb->span_count = j->count - hb->span_first;
+        TIMING_MARK("highlight %.*s block (%u bytes)", (int)hb->lang_len, b->text + hb->lang,
+                    hb->code_len);
     }
 }
 
-typedef struct HlPool {
-    HlJob *jobs;
-    int count;
-    SDL_AtomicInt next;
-} HlPool;
-
-static void run_highlight_jobs(HlPool *pool)
+static void run_highlight_jobs(HighlightBatch *b)
 {
     for (;;) {
-        int k = SDL_AddAtomicInt(&pool->next, 1);
-        if (k >= pool->count) break;
-        highlight_job(&pool->jobs[k]);
+        int k = SDL_AddAtomicInt(&b->next, 1);
+        if (k >= b->job_count) break;
+        highlight_job(&b->jobs[k]);
     }
 }
 
@@ -701,75 +713,131 @@ static int SDLCALL highlight_worker(void *arg)
     return 0;
 }
 
-void highlight_document(Document *doc)
+HighlightBatch *highlight_batch_new(const Document *doc)
 {
     /* One job per language the document's code blocks use, however many;
      * aliases ("cs", "csharp") share one, so its query compiles once.
      * Blocks in languages without highlighting ("math", "mermaid") get none. */
-    const int nlang = highlight_lang_count();
-    int16_t *job_of = SDL_malloc(sizeof(int16_t) * (size_t)nlang);
-    int16_t *owner = SDL_malloc(sizeof(int16_t) * (size_t)(doc->block_count ? doc->block_count : 1));
-    HlJob *jobs = SDL_calloc((size_t)nlang, sizeof(HlJob));
-    SDL_Thread **threads = SDL_calloc((size_t)nlang, sizeof(SDL_Thread *));
-    if (!job_of || !owner || !jobs || !threads) {
-        SDL_free(job_of);
-        SDL_free(owner);
-        SDL_free(jobs);
-        SDL_free(threads);
-        return;
-    }
-    for (int k = 0; k < nlang; ++k) job_of[k] = -1;
-    int njobs = 0;
+    int count = 0;
+    size_t bytes = 0;
     for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        owner[i] = -1;
+        const Block *b = &doc->blocks[i];
+        if (b->kind != BLOCK_CODE || !b->lang_len) continue;
+        if (highlight_lang_id(document_str(doc, b->lang), b->lang_len) < 0) continue;
+        count++;
+        bytes += (size_t)b->lang_len + b->text_len + 2;
+    }
+    if (count == 0) return NULL;
+
+    const int nlang = highlight_lang_count();
+    HighlightBatch *hb = SDL_calloc(1, sizeof(HighlightBatch));
+    int16_t *job_of = SDL_malloc(sizeof(int16_t) * (size_t)nlang);
+    if (hb) {
+        hb->text = SDL_malloc(bytes);
+        hb->blocks = SDL_calloc((size_t)count, sizeof(HlBlock));
+        hb->jobs = SDL_calloc((size_t)nlang, sizeof(HlJob));
+    }
+    if (!hb || !job_of || !hb->text || !hb->blocks || !hb->jobs) {
+        SDL_free(job_of);
+        if (hb) { SDL_free(hb->text); SDL_free(hb->blocks); SDL_free(hb->jobs); SDL_free(hb); }
+        return NULL;
+    }
+    SDL_SetAtomicInt(&hb->refs, 1);
+    for (int k = 0; k < nlang; ++k) job_of[k] = -1;
+    size_t at = 0;
+    for (int i = 0; i < doc->block_count; ++i) {
+        const Block *b = &doc->blocks[i];
         if (b->kind != BLOCK_CODE || !b->lang_len) continue;
         const int id = highlight_lang_id(document_str(doc, b->lang), b->lang_len);
         if (id < 0) continue;
         if (job_of[id] < 0) {
-            jobs[njobs] = (HlJob){doc, owner, (int16_t)njobs, NULL, 0, 0};
-            job_of[id] = (int16_t)njobs++;
+            hb->jobs[hb->job_count] = (HlJob){hb, (int16_t)hb->job_count, NULL, 0, 0};
+            job_of[id] = (int16_t)hb->job_count++;
         }
-        owner[i] = job_of[id];
+        HlBlock *x = &hb->blocks[hb->block_count++];
+        x->block = i;
+        x->job = job_of[id];
+        x->lang = (uint32_t)at;
+        x->lang_len = b->lang_len;
+        SDL_memcpy(hb->text + at, document_str(doc, b->lang), b->lang_len);
+        at += b->lang_len;
+        hb->text[at++] = '\0';
+        x->code = (uint32_t)at;
+        x->code_len = b->text_len;
+        SDL_memcpy(hb->text + at, document_str(doc, b->text), b->text_len);
+        at += b->text_len;
+        hb->text[at++] = '\0';
     }
     SDL_free(job_of);
-    if (njobs == 0) {
-        SDL_free(owner);
-        SDL_free(jobs);
-        SDL_free(threads);
-        return;
-    }
+    return hb;
+}
 
+void highlight_batch_run(HighlightBatch *b)
+{
+    if (!b || SDL_GetAtomicInt(&b->done)) return;
     /* A few workers take languages from the list until it is empty; the
-     * loader is one of them. Not one thread per language: on a busy start
-     * that would crowd out the font and main threads. */
-    HlPool pool = {jobs, njobs, {0}};
+     * calling thread is one of them. Not one thread per language: on a busy
+     * start that would crowd out the font and main threads. */
+    SDL_Thread *threads[64];
     /* Main, font and unpack threads are busy too at this point. */
-    int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, njobs - 1);
-    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", &pool);
-    TIMING_MARK("start highlighting (%d languages, %d threads)", njobs, extra + 1);
-    run_highlight_jobs(&pool);
+    int extra = SDL_clamp(SDL_GetNumLogicalCPUCores() - 3, 0, b->job_count - 1);
+    extra = SDL_min(extra, (int)SDL_arraysize(threads));
+    for (int k = 0; k < extra; ++k) threads[k] = SDL_CreateThread(highlight_worker, "mdv-highlight", b);
+    TIMING_MARK("start highlighting (%d languages, %d threads)", b->job_count, extra + 1);
+    run_highlight_jobs(b);
     for (int k = 0; k < extra; ++k) {
         if (threads[k]) SDL_WaitThread(threads[k], NULL);
     }
     TIMING_MARK("wait for highlighting");
+    SDL_SetAtomicInt(&b->done, 1);
+}
 
-    /* Merge: every block's spans move to the end of doc->spans. */
-    for (int i = 0; i < doc->block_count; ++i) {
-        Block *b = &doc->blocks[i];
-        if (owner[i] < 0) continue;
-        const HlJob *j = &jobs[owner[i]];
-        const uint32_t first = b->span_first, n = b->span_count;
-        b->span_first = doc->span_count;
-        b->span_count = 0;
-        for (uint32_t s = 0; s < n; ++s) {
+bool highlight_batch_done(HighlightBatch *b)
+{
+    return b && SDL_GetAtomicInt(&b->done);
+}
+
+void highlight_batch_apply(HighlightBatch *b, Document *doc)
+{
+    if (!highlight_batch_done(b)) return;
+    /* Every block's spans move to the end of doc->spans; its old ones (none,
+     * or front matter links, which autolink adds again) are left unused. */
+    for (int i = 0; i < b->block_count; ++i) {
+        const HlBlock *x = &b->blocks[i];
+        if (x->block >= doc->block_count) continue;
+        Block *blk = &doc->blocks[x->block];
+        const HlJob *j = &b->jobs[x->job];
+        blk->span_first = doc->span_count;
+        blk->span_count = 0;
+        for (uint32_t s = 0; s < x->span_count; ++s) {
             GROW(doc->spans, doc->span_count, doc->span_cap, 256);
-            doc->spans[doc->span_count++] = j->spans[first + s];
-            b->span_count++;
+            doc->spans[doc->span_count++] = j->spans[x->span_first + s];
+            blk->span_count++;
         }
     }
-    for (int k = 0; k < njobs; ++k) SDL_free(jobs[k].spans);
-    SDL_free(jobs);
-    SDL_free(threads);
-    SDL_free(owner);
+}
+
+HighlightBatch *highlight_batch_retain(HighlightBatch *b)
+{
+    if (b) SDL_AddAtomicInt(&b->refs, 1);
+    return b;
+}
+
+void highlight_batch_release(HighlightBatch *b)
+{
+    if (!b || SDL_AddAtomicInt(&b->refs, -1) != 1) return;
+    for (int k = 0; k < b->job_count; ++k) SDL_free(b->jobs[k].spans);
+    SDL_free(b->jobs);
+    SDL_free(b->blocks);
+    SDL_free(b->text);
+    SDL_free(b);
+}
+
+void highlight_document(Document *doc)
+{
+    HighlightBatch *b = highlight_batch_new(doc);
+    if (!b) return;
+    highlight_batch_run(b);
+    highlight_batch_apply(b, doc);
+    highlight_batch_release(b);
 }

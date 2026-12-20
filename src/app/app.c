@@ -308,8 +308,12 @@ static void render(void)
     }
 #endif
     SDL_RenderPresent(r);
-    TIMING_MARK("frame %d: present (waits for vsync)", timing_frame);
+    TIMING_MARK("frame %d: present%s", timing_frame, app.vsync ? " (waits for vsync)" : "");
     app.dirty = false;
+    if (!app.vsync && app.window_shown && app.fonts_ok && loader_idle()) {
+        app.vsync = true; /* paces scrolling and autoscroll from now on */
+        SDL_SetRenderVSync(r, 1);
+    }
 #if MDV_TIMING
     if (settled && app.window_shown) report_first_render();
 #endif
@@ -540,7 +544,10 @@ int app_main(int argc, char **argv)
     if (!renderer_name || !*renderer_name) renderer_name = SDL_getenv("MDV_RENDERER");
     if (renderer_name && !*renderer_name) renderer_name = NULL;
 
-    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "1");
+    /* No vsync until the first full page is up: a frame before it (window
+     * shown while the page is still loading) must not wait a refresh for
+     * nothing. render() turns it on after that. */
+    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
     TIMING_MARK("renderer choice");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, SDL_GetError(), NULL);
@@ -717,6 +724,7 @@ int app_main(int argc, char **argv)
         } while (running && SDL_PollEvent(&e));
         if (running && app.viewer_scrolled) editpane_sync_to_viewer();
         if (running) editpane_sync_notepad();
+        if (running) loader_apply_colours();
         if (running && app.sweep_images) loader_sweep_images();
         if (running && app.dirty) render();
         if (running && !app.tabs.preloaded && app.window_shown && app.view.doc) loader_preload_tabs();

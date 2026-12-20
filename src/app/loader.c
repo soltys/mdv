@@ -4,6 +4,7 @@
 #include "app.h"
 #include "editpane.h"
 #include "fonts.h"
+#include "highlight.h"
 #include "images.h"
 #include "navigate.h"
 #include "notepad.h"
@@ -34,6 +35,7 @@ static void publish_document(Document *doc)
 typedef struct LoadJob {
     char *path;
     Uint32 tag;
+    bool plain;             /* hand the page over before colouring its code */
     struct LoadJob *next;   /* preload: the next file */
 } LoadJob;
 
@@ -41,7 +43,7 @@ static Document *load_tagged(const LoadJob *job)
 {
     SDL_PathInfo info;
     Sint64 mtime = SDL_GetPathInfo(job->path, &info) ? info.modify_time : 0;
-    Document *doc = document_load(job->path);
+    Document *doc = job->plain ? document_load_plain(job->path) : document_load(job->path);
     doc->tag = job->tag;
     doc->mtime = mtime;
     return doc;
@@ -54,7 +56,19 @@ static int SDLCALL loader_thread_main(void *arg)
     Document *doc = load_tagged(job);
     SDL_free(job->path);
     SDL_free(job);
+    /* A new page goes on screen first; its code gets its colours right
+     * after (on a fast GPU start they are usually ready before the first
+     * frame anyway). The batch is kept alive by its own reference: the
+     * main thread may free the document meanwhile. */
+    HighlightBatch *hl = highlight_batch_retain(doc->hl);
+    if (hl) SDL_AddAtomicInt(&app.loader.colouring, 1);
     publish_document(doc);
+    if (hl) {
+        highlight_batch_run(hl);
+        highlight_batch_release(hl);
+        SDL_AddAtomicInt(&app.loader.colouring, -1);
+        app_wake();
+    }
     return 0;
 }
 
@@ -98,12 +112,13 @@ static void spawn_detached(SDL_ThreadFunction fn, const char *name, void *arg)
     else fn(arg); /* fall back to doing it inline */
 }
 
-static void load_file(const char *path, Uint32 tag)
+static void load_file(const char *path, Uint32 tag, bool plain)
 {
     LoadJob *job = SDL_calloc(1, sizeof(LoadJob));
     if (!job) return;
     job->path = SDL_strdup(path);
     job->tag = tag;
+    job->plain = plain;
     spawn_detached(loader_thread_main, "mdv-loader", job);
 }
 
@@ -130,7 +145,11 @@ void loader_load_tab(Tab *t)
 {
     if (!t->path) return;
     t->requested = true;
-    load_file(t->path, t->id);
+    /* Plain first only for a page that is not on screen yet: a reload of
+     * the page on screen (auto-reload) would flash its code uncoloured. */
+    const bool shown = t == tab_current() && app.view.doc && app.view.doc->path &&
+                       path_same(app.view.doc->path, t->path);
+    load_file(t->path, t->id, !shown && !t->doc);
 }
 
 /* Frees cached images (textures) that no open tab's document uses. */
@@ -161,6 +180,7 @@ void loader_show_document(Document *doc)
     /* A preview of the editor's buffer follows the editor, whatever the
      * path spelling (relative on the command line, absolute from nvim). */
     bool follow = app_editor_visible() && app.nvim.attached && app.nvim.top_line > 0;
+    if (document_take_colours(doc)) TIMING_MARK("code colours were ready");
     view_set_document(&app.view, doc, same_file || follow);
     app.sweep_images = true;
     if (follow) editpane_follow();
@@ -319,6 +339,20 @@ bool loader_wait_fonts(void)
     SDL_WaitThread(app.loader.font_thread, &status);
     app.loader.font_thread = NULL;
     return status == 0;
+}
+
+void loader_apply_colours(void)
+{
+    /* A tab in the background gets its colours when it is shown. */
+    if (!app.fonts_ok || !document_take_colours(app.view.doc)) return;
+    view_relayout(&app.view);
+    TIMING_EVENT("code colours applied");
+    app.dirty = true;
+}
+
+bool loader_colours_pending(void)
+{
+    return SDL_GetAtomicInt(&app.loader.colouring) > 0 || (app.view.doc && app.view.doc->hl);
 }
 
 bool loader_idle(void)

@@ -40,10 +40,22 @@
    the rest is laid out in small slices while the app is idle. Text objects
    are created the first time a line is drawn.
 8. Images and syntax highlighting queries load lazily on worker threads.
-9. DLLs that are not needed for the first frame (shell32, ole32, setupapi,
+   The first page does not wait for syntax highlighting: the loader hands
+   the parsed page over with its code in the plain code colour, then
+   highlights the code and the colours appear a moment later. With a GPU
+   renderer they are usually ready before the first frame anyway (creating
+   the renderer takes longer); with the software renderer this saves up to
+   the slowest language's query compile (C# about 100 ms).
+9. No frame waits for vsync until the first full page is up: a frame
+   presented while the page is still loading would otherwise wait a whole
+   refresh for nothing. Vsync is turned on right after.
+10. With SDL's software renderer the glyph atlas is a streaming texture:
+    SDL RLE-encodes static textures there, and each new glyph would make it
+    re-encode the whole 1024 x 1024 atlas on the next draw.
+11. DLLs that are not needed for the first frame (shell32, ole32, setupapi,
    ...) are delay-loaded, so Windows does not load them before `main()`.
-10. The window is DPI-aware through the manifest, so it opens at the right size.
-11. mdv's own title bar costs nothing extra: the window procedure is wrapped
+12. The window is DPI-aware through the manifest, so it opens at the right size.
+13. mdv's own title bar costs nothing extra: the window procedure is wrapped
     and the frame recomputed while the window is still hidden, and the bar is
     drawn in the same frame as the page (its background even before the fonts
     are in). `dwmapi.dll` is not imported; SDL has already loaded it.
@@ -88,7 +100,7 @@ started from, or to stderr when it is redirected (`mdv README.md 2> t.txt`).
 Below the table the report says how much CPU time mdv itself used before
 `main()` and which DLLs Windows had loaded by then: when the CPU time is far
 below the wall time, the wait happened outside mdv (typically antivirus
-scanning the executable). Later one-off events (images decoded, fonts
+scanning the executable). Later one-off events (code colours applied, images decoded, fonts
 unpacked or opened after the first frame, background layout of the rest of
 the document finished, Neovim's first redraw) are appended as they happen.
 A toast in the window also shows the time to the first full render and the

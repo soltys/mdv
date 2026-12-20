@@ -63,7 +63,8 @@ static void drop(const char *path)
 
 static bool idle(void)
 {
-    return app.fonts_ok && loader_idle() && !view_layout_pending(&app.view) && !images_loading();
+    return app.fonts_ok && loader_idle() && !loader_colours_pending() && !view_layout_pending(&app.view) &&
+           !images_loading();
 }
 
 static bool ends_with(const char *s, const char *tail)

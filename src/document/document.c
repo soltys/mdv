@@ -1439,7 +1439,7 @@ void utf8_scrub(char *s)
     }
 }
 
-static Document *parse(Document *doc)
+static Document *parse(Document *doc, bool plain)
 {
     /* (Checked again after the repair, which may grow the text.) */
     if (doc->source_len > UINT32_MAX / 4 || !utf8_repair(doc) || doc->source_len > UINT32_MAX / 4) {
@@ -1522,8 +1522,13 @@ static Document *parse(Document *doc)
     doc->block_count = kept;
 
     build_toc(doc);
-    highlight_document(doc);
-    TIMING_MARK("highlighting merged");
+    if (plain) {
+        doc->hl = highlight_batch_new(doc); /* coloured later */
+        TIMING_MARK("copy code blocks for later highlighting");
+    } else {
+        highlight_document(doc);
+        TIMING_MARK("highlighting merged");
+    }
     autolink_front_matter(doc);
     TIMING_MARK("find links (URLs, e-mail addresses)");
 
@@ -1532,14 +1537,27 @@ static Document *parse(Document *doc)
     return doc;
 }
 
-Document *document_load(const char *path)
+static Document *load(const char *path, bool plain)
 {
     Document *doc = SDL_calloc(1, sizeof(Document));
     doc->path = SDL_strdup(path);
     doc->source = SDL_LoadFile(path, &doc->source_len);
     TIMING_MARK("read file (%u bytes)", (unsigned)doc->source_len);
     if (!doc->source) return fail(doc, "Cannot open file");
-    return parse(doc);
+    return parse(doc, plain);
+}
+
+Document *document_load(const char *path) { return load(path, false); }
+Document *document_load_plain(const char *path) { return load(path, true); }
+
+bool document_take_colours(Document *doc)
+{
+    if (!doc || !highlight_batch_done(doc->hl)) return false;
+    highlight_batch_apply(doc->hl, doc);
+    highlight_batch_release(doc->hl);
+    doc->hl = NULL;
+    autolink_front_matter(doc); /* its links over the new colours */
+    return true;
 }
 
 Document *document_parse(const char *path, char *text, size_t len)
@@ -1548,7 +1566,7 @@ Document *document_parse(const char *path, char *text, size_t len)
     doc->path = SDL_strdup(path ? path : "");
     doc->source = text ? text : SDL_strdup("");
     doc->source_len = text ? len : 0;
-    return parse(doc);
+    return parse(doc, false);
 }
 
 void document_free(Document *doc)
@@ -1562,5 +1580,6 @@ void document_free(Document *doc)
     SDL_free(doc->cells);
     SDL_free(doc->anchors);
     SDL_free(doc->error);
+    highlight_batch_release(doc->hl);
     SDL_free(doc);
 }

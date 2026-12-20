@@ -84,6 +84,7 @@ typedef struct App {
     Uint32 wake_event;   /* worker threads, timers and dialogs wake the main loop with it */
     bool fonts_ok;       /* the fonts loaded; nothing draws text before */
     bool window_shown;   /* the first frame is drawn before the window is shown */
+    bool vsync;          /* on once the first full page is up (no waits before it) */
 
     View view;           /* the preview */
     Outline outline;     /* outline panel, left of the preview (Ctrl+Shift+T) */

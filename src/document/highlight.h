@@ -1,6 +1,7 @@
 #ifndef MDV_HIGHLIGHT_H
 #define MDV_HIGHLIGHT_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include "document.h"
@@ -47,5 +48,19 @@ int highlight_lang_id(const char *lang, size_t lang_len);
  * block's spans become colour spans. Languages run in parallel on a few
  * worker threads (query compilation dominates). */
 void highlight_document(Document *doc);
+
+/* The same in steps, so a page can be shown before its code is coloured.
+ * highlight_batch_new copies the code blocks of doc (NULL when none is
+ * highlighted); run computes the colours on any thread, using a few worker
+ * threads; apply (once done) gives doc's code blocks their colour spans:
+ * doc must be the document the batch was made from. The batch is reference
+ * counted (new returns one reference). */
+typedef struct HighlightBatch HighlightBatch;
+HighlightBatch *highlight_batch_new(const Document *doc);
+void highlight_batch_run(HighlightBatch *b);
+bool highlight_batch_done(HighlightBatch *b);
+void highlight_batch_apply(HighlightBatch *b, Document *doc);
+HighlightBatch *highlight_batch_retain(HighlightBatch *b);
+void highlight_batch_release(HighlightBatch *b);
 
 #endif

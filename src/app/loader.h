@@ -4,7 +4,10 @@
 /* Reading and parsing documents on worker threads, and handing them to
  * the main thread:
  *   font thread     TTF_Init, FreeType/HarfBuzz, the first fonts (startup)
- *   loader thread   one per file read: read, tree-sitter parse, blocks
+ *   loader thread   one per file read: read, tree-sitter parse, blocks;
+ *                   a new page is handed over before its code is coloured,
+ *                   then the same thread highlights the code and the main
+ *                   loop applies the colours (loader_apply_colours)
  *   preload thread  after the first page is up: the other command-line
  *                   files, one after the other, for their tabs
  *   parse thread    the editor's text (live preview), at most one at a time
@@ -25,6 +28,7 @@ typedef struct Loader {
      * and taken atomically. */
     void *loaded;
     SDL_AtomicInt pending;     /* reads and parses not finished yet */
+    SDL_AtomicInt colouring;   /* code highlighting still running */
     /* Live preview: at most one parse of editor text in flight; the
      * newest text waits here meanwhile. */
     bool parsing;
@@ -54,8 +58,13 @@ void loader_take_documents(void);
 void loader_show_document(Document *doc);
 /* Frees cached images that no open tab's document uses. */
 void loader_sweep_images(void);
+/* Main thread: once the page on screen has its code colours, applies them
+ * and lays it out again. */
+void loader_apply_colours(void);
 /* Nothing is being read or waiting to be taken. */
 bool loader_idle(void);
+/* Code colours are still coming for a document (or the one on screen). */
+bool loader_colours_pending(void);
 /* At exit: frees documents nobody took. */
 void loader_shutdown(void);
 
