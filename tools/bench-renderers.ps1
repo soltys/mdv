@@ -77,6 +77,9 @@ Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $invariant = [Globalization.CultureInfo]::InvariantCulture
+# CSV and JSON numbers with a dot whatever the Windows region (Polish would
+# write 211,7, which other tools read as text).
+[Threading.Thread]::CurrentThread.CurrentCulture = $invariant
 # pwsh -File passes "a,b" as one string: split lists on commas too.
 $Renderers = @($Renderers | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 if ($Files) { $Files = @($Files | ForEach-Object { $_ -split ',' } | Where-Object { $_ }) }
@@ -393,7 +396,7 @@ $md.Add('')
 # are summed per run first.
 function Normalize([string]$what) {
     $w = $what -replace '\bframe \d+', 'frame #' -replace '\b\d+(\.\d+)?px\b', '#px'
-    [regex]::Replace($w, '\(([^()]*\d[^()]*)\)', { param($m) '(' + ($m.Groups[1].Value -replace '\d+(\.\d+)?', '#') + ')' })
+    [regex]::Replace($w, '\(([^()]*\d[^()]*)\)', { param($m) '(' + ($m.Groups[1].Value -replace '(?<![A-Za-z])\d+(\.\d+)?(?![A-Za-z])', '#') + ')' })
 }
 $perRun = @{}
 foreach ($mk in $allMarks) {
