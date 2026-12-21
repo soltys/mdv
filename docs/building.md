@@ -53,15 +53,29 @@ preset builds the same single, self-contained program: fonts, the Neovim
 config and the icon are embedded (with `.incbin`), and X11, Wayland,
 libdecor, D-Bus and libcurl are loaded at run time, so the binary needs
 nothing but glibc. Needs CMake 4, Ninja, GCC or Clang and the window system
-headers (Debian / Ubuntu names):
+headers. Debian / Ubuntu:
 
 ```sh
-sudo apt install build-essential ninja-build libx11-dev libxext-dev \
+sudo apt install build-essential cmake ninja-build git libx11-dev libxext-dev \
     libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
     libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
     libdecor-0-dev libegl-dev libgl-dev libdbus-1-dev libibus-1.0-dev
-pip install 'cmake>=4'   # if the distribution's CMake is older
+```
 
+Fedora:
+
+```sh
+sudo dnf install gcc gcc-c++ cmake ninja-build git libX11-devel libXext-devel \
+    libXrandr-devel libXcursor-devel libXi-devel libXScrnSaver-devel \
+    libXfixes-devel libXtst-devel libxkbcommon-devel wayland-devel \
+    wayland-protocols-devel libdecor-devel mesa-libEGL-devel \
+    mesa-libGL-devel dbus-devel ibus-devel
+```
+
+Then, on either:
+
+```sh
+cmake --version          # needs 4.0 or newer; else: pip install --user 'cmake>=4'
 cmake --workflow --preset linux-release      # configure, build, test
 build/linux-release/mdv README.md
 ```
@@ -82,7 +96,10 @@ What is different from Windows:
 * No Notepad editor: the editor pane needs Neovim 0.12+ on `PATH`.
 * `file.cs#L45` links open Neovim in `$TERMINAL`, else the first terminal
   found (`x-terminal-emulator`, kitty, foot, alacritty, wezterm, ghostty,
-  gnome-terminal, konsole, xterm, ...).
+  gnome-terminal, Ptyxis (Fedora's default), konsole, xterm, ...).
+* Neovim: `sudo dnf install neovim` / `apt install neovim` if the
+  distribution has 0.12 or newer, else the release tarball from
+  [neovim.io](https://neovim.io).
 * Remote images are downloaded with the system's libcurl
   (`libcurl.so.4`); without it they show their alt text.
 * Settings are in `~/.config/mdv/settings.ini` (`$XDG_CONFIG_HOME`), the
