@@ -297,12 +297,6 @@ Function ${un}mdvInitWindow
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 36, *i ${L_TEXT_REF}, i 4)'
   ${EndIf}
 
-  ; No small icon in the title bar: with the bar in the header's colour it
-  ; floated above the header's own big icon like a stray copy. The taskbar
-  ; and Alt+Tab still show it. SetWindowThemeAttribute(WTA_NONCLIENT,
-  ; {WTNCA_NODRAWICON, WTNCA_NODRAWICON}).
-  System::Call 'uxtheme::SetWindowThemeAttribute(p $HWNDPARENT, i 1, *l 0x0000000200000002, i 8)'
-
   ; mdv's pixel-art icon at an exact size from the .ico (64 or 128), so it
   ; stays sharp.
   !insertmacro MDV_SCALE $0 64
@@ -524,7 +518,13 @@ FunctionEnd
 Function ${un}mdvInstShow
   Call ${un}mdvHideOuter
   FindWindow $mdvDlg "#32770" "" $HWNDPARENT
+  ; NSIS makes this page its template's size (266 x 130 dialog units),
+  ; about the top two thirds of our window: anything placed lower (the
+  ; step line, the bar) was clipped away. Stretch it over the whole window.
+  System::Call 'user32::SetWindowPos(p $mdvDlg, p 0, i 0, i 0, i $mdvW, i $mdvH, i 0x14)'
   !insertmacro MDV_COLORS $mdvDlg TEXT BG
+  GetDlgItem $0 $mdvDlg 1031 ; the template's own small icon, top left
+  ShowWindow $0 ${SW_HIDE}
   GetDlgItem $0 $mdvDlg 1016 ; details list
   ShowWindow $0 ${SW_HIDE}
   GetDlgItem $0 $mdvDlg 1027 ; "Show details"
