@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=mdv
+GenericName=Markdown Viewer
+Comment=View Markdown, edit it beside the preview in Neovim
+Exec=@MDV_BIN@/mdv %F
+TryExec=@MDV_BIN@/mdv
+Icon=mdv
+Terminal=false
+Categories=Utility;TextEditor;Viewer;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;md;viewer;preview;neovim;
+StartupNotify=true
+StartupWMClass=mdv

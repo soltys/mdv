@@ -14,7 +14,7 @@ Files are grouped by layer in `src/` (see [architecture.md](architecture.md#laye
 | `src/app/editpane.c`, `src/app/navigate.c` | Editor pane (Neovim / Notepad, scroll sync); links, anchors, back / forward |
 | `src/app/search.c`, `src/app/help.c`, `src/app/overlays.c` | Preview search; F1 overlay; toast, link status, tooltips |
 | `src/app/autoscroll.c`, `src/app/paths.c` | Middle-click scrolling; path helpers |
-| `src/platform/platform.h`, `src/platform/platform_win32.c`, `src/platform/platform_posix.c` | OS calls: console, stdin, process hardening and relaunch, pipes, new console, HTTP |
+| `src/platform/platform.h`, `src/platform/platform_win32.c`, `src/platform/platform_posix.c` | OS calls: console, stdin, process hardening and relaunch (Linux: fork), pipes, new console (Linux: a terminal emulator), HTTP (WinHTTP; libcurl through dlopen on Linux) |
 | `src/app/cli.c` | Command line options, `--help` / `--version` text |
 | `src/view/chrome.c` | Custom title bar (window procedure wrapper, buttons, Snap Layouts) |
 | `src/view/tabbar.c`, `src/view/outline.c` | Tab strip; outline panel (Ctrl+Shift+T) |
@@ -35,7 +35,7 @@ Files are grouped by layer in `src/` (see [architecture.md](architecture.md#laye
 | `src/editor/nvim.c`, `src/editor/msgpack.c` | Neovim process and msgpack-RPC UI client |
 | `src/editor/editor.c` | Draws Neovim's grid |
 | `src/editor/notepad.c` | Notepad-style editor pane (rich edit control) when Neovim is missing or with `--notepad` |
-| `src/render/fonts.c`, `src/render/assets.c` | Embedded fonts (zstd-compressed RCDATA, unpacked on first use) and font cache |
+| `src/render/fonts.c`, `src/render/assets.c` | Embedded fonts (zstd-compressed RCDATA on Windows, `.incbin` blobs on Linux, unpacked on first use) and font cache |
 | `src/render/text.c` | Text engine for SDL_ttf: glyph atlas, subpixel (LCD) glyphs drawn in two blend passes |
 | `src/render/emoji.c`, `src/render/images.c` | Emoji clustering, async image loading (local files and http/https) |
 | `src/render/colr.c` | COLRv1 emoji painter (HarfBuzz raster library, through FreeType's SVG hooks) |
@@ -47,6 +47,7 @@ Files are grouped by layer in `src/` (see [architecture.md](architecture.md#laye
 | `tools/bench-renderers.ps1` | Startup benchmark: every renderer on every file, timing logs gathered into CSV / JSON (see [startup.md](startup.md#comparing-renderers)) |
 | `nvim/init.lua` | Config of the embedded Neovim (see [editor.md](editor.md)) |
 | `cmake/Packaging.cmake`, `cmake/nsis/` | Windows installer (CPack + NSIS) and its UI |
+| `cmake/linux/mdv.desktop.in` | Linux desktop entry, installed with the icons by `cmake/Install.cmake` |
 | `skills/mdv/` | GitHub Copilot skill installed by the installer: show Markdown in mdv |
 | `.github/workflows/ci.yml` | Windows build, installer, releases and winget branch (manual runs only) |
 | `tests/` | CTest suites: unit, parse, render, fuzz, app (see [building.md](building.md#tests)) |

@@ -49,8 +49,8 @@
         },
         {
             "name": "linux",
-            "displayName": "Linux (Ninja, Debug): development and tests only",
-            "description": "Quick non-Windows build for checking and testing: mdv targets MSVC, this exists so the tests and mdv --png run on Linux (no video, offscreen only)",
+            "displayName": "Linux (Ninja, Debug): tests, no window",
+            "description": "Quick build for checking and testing: the tests and mdv --png run in containers with no display (offscreen video only). For the desktop app use linux-release.",
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/linux",
             "cacheVariables": {
@@ -64,6 +64,24 @@
                 "type": "notEquals",
                 "lhs": "${hostSystemName}",
                 "rhs": "Windows"
+            }
+        },
+        {
+            "name": "linux-release",
+            "displayName": "Linux desktop (Ninja, Release, X11 + Wayland)",
+            "description": "The mdv app for Linux desktops: one self-contained binary; X11, Wayland and libdecor are loaded at run time. Needs their -dev packages to build (docs/building.md).",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/linux-release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "SDL_X11": "ON",
+                "SDL_WAYLAND": "ON",
+                "MDV_BUILD_TOOLS": "OFF"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
             }
         },
         {
@@ -119,6 +137,19 @@
         {
             "name": "linux",
             "configurePreset": "linux"
+        },
+        {
+            "name": "linux-release",
+            "configurePreset": "linux-release"
+        },
+        {
+            "name": "linux-install",
+            "displayName": "Install (Linux desktop)",
+            "description": "Builds linux-release and installs bin/mdv, the desktop entry and icons to CMAKE_INSTALL_PREFIX (cmake --preset linux-release -DCMAKE_INSTALL_PREFIX=~/.local)",
+            "configurePreset": "linux-release",
+            "targets": [
+                "install"
+            ]
         },
         {
             "name": "linux-asan",
@@ -195,6 +226,24 @@
             ]
         },
         {
+            "name": "linux-release",
+            "displayName": "Configure, build Release and test the Linux desktop app",
+            "steps": [
+                {
+                    "type": "configure",
+                    "name": "linux-release"
+                },
+                {
+                    "type": "build",
+                    "name": "linux-release"
+                },
+                {
+                    "type": "test",
+                    "name": "linux-release"
+                }
+            ]
+        },
+        {
             "name": "linux-asan",
             "displayName": "Configure, build and test on Linux with sanitizers",
             "steps": [
@@ -255,6 +304,11 @@
             "execution": {
                 "jobs": 8
             }
+        },
+        {
+            "name": "linux-release",
+            "inherits": "linux",
+            "configurePreset": "linux-release"
         },
         {
             "name": "linux-asan",

@@ -4,8 +4,7 @@
 /* The operating system calls mdv makes that SDL does not cover: console
  * and standard streams, process start-up, pipes to Neovim, starting a
  * program in a console window and HTTP downloads. platform_win32.c is the
- * real implementation; platform_posix.c keeps Linux/macOS development and
- * test builds working (most calls do nothing there).
+ * Windows side, platform_posix.c Linux (and macOS development builds).
  *
  * Windows-only modules with no POSIX counterpart stay as they are:
  * chrome.c (title bar), userpath.c (user PATH), watch.c and timing.c keep
@@ -26,17 +25,22 @@
  * Elsewhere it does nothing. */
 void platform_harden_process(void);
 
-/* Windows: mdv was started from a console (the shell waits for it) to
- * show a window. Starts a detached copy with the same command line, plus
+/* mdv was started from a console (the shell waits for it) to show a
+ * window. Windows: starts a detached copy with the same command line, plus
  * `files` (the names read from stdin) as full paths, and returns true:
- * then this process should exit right away. False when there is nothing
- * to do (no console) or it failed (mdv runs as it is). */
+ * then this process should exit right away. Linux: forks; the child goes on
+ * in its own session with stdio on /dev/null (false), the parent returns
+ * true. False when there is nothing to do (no terminal, or stderr
+ * redirected: mdv 2> log) or it failed (mdv runs as it is). Call it before
+ * any thread is started. */
 bool platform_detach_from_console(const char *const *files, int count);
 
-/* Runs command_line (UTF-8, quoted as Windows' CommandLineToArgvW reads
- * it) in a new console window and does not wait for it. False if it could
- * not start, and always elsewhere. */
-bool platform_open_console(const char *command_line);
+/* Runs a terminal program (argv[0] looked up on PATH, NULL-terminated,
+ * UTF-8) in a new console window and does not wait for it. Windows: a new
+ * console. Linux: $TERMINAL, else the first terminal emulator found
+ * (x-terminal-emulator, kitty, foot, alacritty, wezterm, gnome-terminal,
+ * konsole, xfce4-terminal, xterm, ...). False if it could not start. */
+bool platform_open_console(const char *const *argv);
 
 /* ---------------------------------------------------------- console -- */
 
@@ -72,9 +76,10 @@ long long platform_pipe_read(SDL_IOStream *io, char *dst, size_t size);
 
 /* Downloads an http(s) URL: the body of an HTTP 200 answer of at most
  * max_bytes (SDL_free it), else NULL. Windows uses WinHTTP (delay-loaded,
- * system proxy, never sends the user's Windows credentials); other builds
- * have no downloader and always return NULL. Blocking: call it on a
- * worker thread. */
+ * system proxy, never sends the user's Windows credentials); Linux uses
+ * libcurl, loaded with dlopen on the first remote image (no build or
+ * install dependency: without libcurl.so.4 images stay alt text; proxies
+ * from http_proxy / https_proxy). Blocking: call it on a worker thread. */
 void *platform_http_get(const char *url, size_t max_bytes, size_t *out_len);
 
 #endif

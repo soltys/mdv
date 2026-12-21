@@ -5,8 +5,9 @@
 
 /* %LOCALAPPDATA%\soltys\mdv\ on Windows, the installer's default folder
  * (Paweł's choice), read from the environment so startup does not load
- * shell32 for SHGetFolderPath (SDL_GetPrefPath); elsewhere SDL's pref
- * path. NULL when there is none. The folder may not exist yet. */
+ * shell32 for SHGetFolderPath (SDL_GetPrefPath); elsewhere the XDG config
+ * folder ($XDG_CONFIG_HOME/mdv/, else ~/.config/mdv/). NULL when there is
+ * none. The folder may not exist yet. */
 static char *settings_dir(void)
 {
 #ifdef _WIN32
@@ -16,7 +17,15 @@ static char *settings_dir(void)
     if (SDL_asprintf(&dir, "%s\\soltys\\mdv\\", local) < 0) return NULL;
     return dir;
 #else
-    return SDL_GetPrefPath(NULL, "mdv");
+    const char *config = SDL_getenv("XDG_CONFIG_HOME");
+    const char *home = SDL_getenv("HOME");
+    char *dir = NULL;
+    if (config && *config == '/') {
+        if (SDL_asprintf(&dir, "%s/mdv/", config) < 0) return NULL;
+    } else if (home && *home) {
+        if (SDL_asprintf(&dir, "%s/.config/mdv/", home) < 0) return NULL;
+    }
+    return dir;
 #endif
 }
 

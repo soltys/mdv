@@ -4,7 +4,7 @@
 
 ![PICO-8 palette](art/png/palette-strip@16x.png)
 
-**A Markdown viewer and editor for Windows that opens instantly.**
+**A Markdown viewer and editor for Windows (and Linux) that opens instantly.**
 
 Double-click a `.md` file and it is on screen, rendered, before you have let
 go of the mouse. mdv is one small program with nothing else to install: no
@@ -38,10 +38,15 @@ Pick one:
   `mdv --path-add` puts its folder on your user `PATH` (`--path-remove` takes
   it off again).
 * **winget** (once the package is published): `winget install soltys.mdv`.
+* **Linux** (X11 or Wayland): build it with `cmake --workflow --preset
+  linux-release`; the result is one self-contained `mdv` binary, and
+  `cmake --build --preset linux-install` adds it to your menus. See
+  [Building on Linux](docs/building.md#linux) for the packages it needs and
+  what differs from Windows.
 
 To use the editor, install [Neovim](https://neovim.io) 0.12 or newer and
 make sure `nvim` is on `PATH`. Without it mdv uses its built-in
-Notepad-style editor.
+Notepad-style editor (Windows only).
 
 ## ![](art/png/keyboard@3x.png) Usage
 
@@ -154,7 +159,7 @@ Not yet: HTML tables, `<pre>` and `<svg>` are shown as source.
 | --- | --- |
 | [docs/features.md](docs/features.md) | A tour of everything mdv renders (best read in mdv) |
 | [docs/editor.md](docs/editor.md) | The editor pane: Neovim, its config and plugins, the Notepad-style editor |
-| [docs/building.md](docs/building.md) | Building from source, the installer, versions, CI and releases |
+| [docs/building.md](docs/building.md) | Building from source (Windows and Linux), the installer, versions, CI and releases |
 | [docs/winget.md](docs/winget.md) | The winget package |
 | [docs/startup.md](docs/startup.md) | How startup is kept fast, and the startup timing log |
 | [docs/internals.md](docs/internals.md) | Windows details: console behaviour, text rendering, what is embedded |

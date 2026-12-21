@@ -105,7 +105,7 @@ Choices that look odd without their reason. Newest last.
 
 | Decision | Why |
 | --- | --- |
-| C11 + SDL3, MSVC only, one static `mdv.exe` | Fast start, nothing to install; Linux builds exist for tests |
+| C11 + SDL3, one static `mdv.exe` built with MSVC | Fast start, nothing to install. Windows is the main target; Linux desktops get the same single binary from GCC/Clang (`linux-release`) |
 | Dependencies via FetchContent, pinned tarballs, no submodules | Reproducible, one `cmake` command, hashes checked |
 | Neovim embedded (`nvim --embed`, ext_linegrid), started on first use | Real Vim editing without slowing the viewer's start; Notepad pane as fallback when nvim is missing |
 | App shortcuts on Ctrl+Shift, not Ctrl+Alt | AltGr is Ctrl+Alt on Polish keyboards (ó, ś) |
@@ -119,5 +119,6 @@ Choices that look odd without their reason. Newest last.
 | Settings in `%LOCALAPPDATA%\soltys\mdv\settings.ini` | Installer's folder; read without loading shell32 |
 | Everything but `main.c` in the `mdv_core` library | Tests link the same code the app runs |
 | One keymap table | Keys, F1 help and `--help` cannot drift apart |
-| OS calls behind `platform.h` | Feature code stays free of `#ifdef _WIN32`; Linux test builds link a stub side |
+| OS calls behind `platform.h` | Feature code stays free of `#ifdef _WIN32`; `platform_posix.c` is the Linux side |
 | Tests run only through CTest | One way to run them, on Windows and Linux alike |
+| Linux: assets with `.incbin`, libcurl / X11 / Wayland via `dlopen` | Still one file with no package dependencies beyond glibc; a missing library only turns its feature off |

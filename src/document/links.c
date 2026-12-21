@@ -151,17 +151,13 @@ int link_line_anchor(const char *a)
 
 bool link_open_in_nvim(const char *path, int line)
 {
-    /* The path goes inside "..." on a command line: a quote in it, or a
-     * backslash before the closing quote, would let the rest become more
-     * Neovim arguments (+cmd runs commands). Windows file names never hold
-     * '"'; a path that does is not a real file. "--": no option either. */
-    const size_t n = SDL_strlen(path);
-    if (SDL_strchr(path, '"') || (n && path[n - 1] == '\\')) return false;
-    char *cmd = NULL;
-    SDL_asprintf(&cmd, "nvim +%d -- \"%s\"", line, path);
-    const bool started = cmd && platform_open_console(cmd);
-    SDL_free(cmd);
-    return started;
+    /* Each argument is passed on its own (quoted for Windows by the
+     * platform layer); "--": the path is never read as an option or a
+     * +command, whatever it starts with. */
+    char where[16];
+    SDL_snprintf(where, sizeof where, "+%d", line);
+    const char *argv[] = {"nvim", where, "--", path, NULL};
+    return platform_open_console(argv);
 }
 
 /* ------------------------------------------------- URLs in documents -- */

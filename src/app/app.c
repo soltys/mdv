@@ -19,6 +19,7 @@
 #include <SDL3_image/SDL_image.h>
 
 #include "app.h"
+#include "version.h"
 #include "platform.h"
 #include "chrome.h"
 #include "cli.h"
@@ -549,6 +550,9 @@ int app_main(int argc, char **argv)
      * nothing. render() turns it on after that. */
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
     TIMING_MARK("renderer choice");
+    /* The identifier is the app id on Linux (Wayland app_id, X11 WM_CLASS):
+     * desktops match it to mdv.desktop for the icon and the dock. */
+    SDL_SetAppMetadata(APP_NAME, mdv_version_full(), "mdv");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, SDL_GetError(), NULL);
         return 1;

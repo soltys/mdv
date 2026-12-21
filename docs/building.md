@@ -46,6 +46,52 @@ The output folder holds mdv.exe only. Everything else the build produces
 (dependency libraries, PDBs, pixelart.exe) goes to `artifacts/` next to it,
 e.g. `build/vs2026/artifacts/Release`.
 
+## Linux
+
+mdv also runs on Linux desktops (X11 and Wayland). The `linux-release`
+preset builds the same single, self-contained program: fonts, the Neovim
+config and the icon are embedded (with `.incbin`), and X11, Wayland,
+libdecor, D-Bus and libcurl are loaded at run time, so the binary needs
+nothing but glibc. Needs CMake 4, Ninja, GCC or Clang and the window system
+headers (Debian / Ubuntu names):
+
+```sh
+sudo apt install build-essential ninja-build libx11-dev libxext-dev \
+    libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev \
+    libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+    libdecor-0-dev libegl-dev libgl-dev libdbus-1-dev libibus-1.0-dev
+pip install 'cmake>=4'   # if the distribution's CMake is older
+
+cmake --workflow --preset linux-release      # configure, build, test
+build/linux-release/mdv README.md
+```
+
+Install it for your user (binary, desktop entry for menus and *Open with*
+on Markdown files, icons):
+
+```sh
+cmake --preset linux-release -DCMAKE_INSTALL_PREFIX=$HOME/.local
+cmake --build --preset linux-install
+```
+
+What is different from Windows:
+
+* The window keeps the desktop's own title bar (no custom chrome, no path
+  in the bar; F2 still copies it).
+* Text is grayscale antialiased (no subpixel text).
+* No Notepad editor: the editor pane needs Neovim 0.12+ on `PATH`.
+* `file.cs#L45` links open Neovim in `$TERMINAL`, else the first terminal
+  found (`x-terminal-emulator`, kitty, foot, alacritty, wezterm, ghostty,
+  gnome-terminal, konsole, xterm, ...).
+* Remote images are downloaded with the system's libcurl
+  (`libcurl.so.4`); without it they show their alt text.
+* Settings are in `~/.config/mdv/settings.ini` (`$XDG_CONFIG_HOME`), the
+  Neovim config in `~/.local/share/mdv/init.lua`.
+* Started from a terminal, mdv gives the prompt back at once (it forks into
+  its own session), like on Windows. `MDV_NO_DETACH=1`, or redirecting
+  stderr, keeps it attached.
+* `--path-add` / `--path-remove` are Windows-only.
+
 ## Tests
 
 The tests run through CTest. On Windows:
@@ -55,9 +101,10 @@ cmake --workflow --preset test
 ```
 
 builds Release with the `vs2026` preset and runs `ctest --preset default`
-(unit, parse, render and fuzz-replay tests). On Linux (WSL or a container,
-for development only) the `linux` and `linux-asan` presets build with Ninja
-and also run the whole-app test in SDL's offscreen driver:
+(unit, parse, render and fuzz-replay tests). On Linux the `linux` and
+`linux-asan` presets are quick Debug builds without a window system (they
+work in containers and WSL with no display) that also run the whole-app
+test in SDL's offscreen driver; `linux-release` runs the same tests:
 
 ```sh
 cmake --workflow --preset linux        # or linux-asan (ASan + UBSan)

@@ -257,11 +257,26 @@ float chrome_height(void)
 
 #else /* !_WIN32: keep the system's title bar */
 
+#include "assets.h"
+#include <SDL3_image/SDL_image.h>
+
 void chrome_init(SDL_Window *window, bool dark, void (*changed)(void))
 {
     (void)dark;
     (void)changed;
     win = window;
+    /* The window icon (X11; Wayland compositors take the icon of the
+     * desktop entry named by the app id, see cmake/Install.cmake). The
+     * embedded PNG is tiny and decodes in well under a millisecond. */
+    const void *png;
+    size_t size;
+    if (asset_get(ASSET_APP_ICON_PNG, &png, &size)) {
+        SDL_Surface *icon = IMG_Load_IO(SDL_IOFromConstMem(png, size), true);
+        if (icon) {
+            SDL_SetWindowIcon(window, icon);
+            SDL_DestroySurface(icon);
+        }
+    }
 }
 float chrome_height(void) { return 0; }
 void chrome_set_dark(bool dark) { (void)dark; }

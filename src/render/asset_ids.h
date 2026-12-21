@@ -23,6 +23,9 @@
 #define ASSET_SERIF_MEDIUM       117
 #define ASSET_SERIF_BOLD         118
 #define ASSET_SERIF_BOLD_ITALIC  119
+/* Linux: the window icon as a PNG (art/png/mdv-icon@8x.png). Windows takes
+ * MDV_APP_ICON below instead. */
+#define ASSET_APP_ICON_PNG       120
 
 /* Application icon (art/png/mdv-icon.ico, drawn in art/sprites.txt). It is the
  * first icon in the exe, so Explorer shows it and SDL uses it for the window

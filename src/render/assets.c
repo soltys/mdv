@@ -25,7 +25,30 @@ static bool stored_get(int id, const void **data, size_t *size)
     return *data != NULL && *size > 0;
 }
 
-#else /* Development fallback for non-Windows sanity builds. */
+#elif defined(MDV_EMBED_ASSETS)
+/* Linux: cmake/Assets.cmake puts each file into .rodata with .incbin, between
+ * the symbols mdv_blob_<id> and mdv_blob_<id>_end. */
+#include "asset_blobs.h" /* MDV_ASSET_BLOBS(X), generated */
+
+#define DECLARE_BLOB(id) extern const unsigned char mdv_blob_##id[], mdv_blob_##id##_end[];
+MDV_ASSET_BLOBS(DECLARE_BLOB)
+
+static bool stored_get(int id, const void **data, size_t *size)
+{
+    switch (id) {
+#define BLOB_CASE(name)                                                   \
+    case ASSET_##name:                                                    \
+        *data = mdv_blob_##name;                                          \
+        *size = (size_t)(mdv_blob_##name##_end - mdv_blob_##name);        \
+        return *size > 0;
+    MDV_ASSET_BLOBS(BLOB_CASE)
+#undef BLOB_CASE
+    default:
+        return false;
+    }
+}
+
+#else /* Development fallback (macOS): the files in the download folders. */
 
 static const char *asset_path(int id)
 {
@@ -132,8 +155,8 @@ static bool load(int id, Slot *s)
     size_t n = raw_size(id, data, size);
     void *out = n ? SDL_malloc(n) : NULL;
     size_t got = out ? ZSTD_decompress(out, n, data, size) : 0;
-#ifndef _WIN32
-    SDL_free((void *)data); /* the file copy; on Windows it is the mapped image */
+#if !defined(_WIN32) && !defined(MDV_EMBED_ASSETS)
+    SDL_free((void *)data); /* the file copy; elsewhere it is the mapped image */
 #endif
     if (!out || ZSTD_isError(got) || got != n) {
         SDL_free(out);

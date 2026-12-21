@@ -12,9 +12,10 @@ are the way they are) and [docs/source-layout.md](docs/source-layout.md)
 - Dependencies come through CMake FetchContent, SHA256-pinned release
   tarballs where one exists (`cmake/Dependencies.cmake`, `cmake/Fonts.cmake`,
   `cmake/Grammars.cmake`). Never git submodules.
-- The product is built with MSVC (preset `vs2026`). GCC/Clang builds on
-  Linux exist for checks and tests only; do not add features that work only
-  there.
+- Windows is the main target, built with MSVC (preset `vs2026`). Linux
+  desktops are supported too (preset `linux-release`, GCC/Clang, X11 and
+  Wayland); `linux` / `linux-asan` are display-less builds for checks and
+  tests. Do not add features that work only on Linux.
 - Do not measure or benchmark startup time; the maintainer does that on
   Windows. Write code that is obviously cheap and push slow work to worker
   threads so the window appears first.
@@ -34,6 +35,7 @@ Linux, in a container or WSL (needs CMake >= 4, Ninja, a C compiler):
 ```
 cmake --preset linux && cmake --build build/linux && ctest --preset linux
 cmake --workflow --preset linux-asan  # the same with ASan + UBSan
+cmake --workflow --preset linux-release  # the desktop app (X11/Wayland headers, docs/building.md#linux)
 ```
 
 Test labels (`ctest --preset linux -L unit`):
@@ -57,7 +59,9 @@ slightly.
 renders, in any build.
 
 Windows-only code (`platform_win32.c`, `chrome.c`, `userpath.c`, `#ifdef
-_WIN32` parts) cannot run on Linux. At least syntax-check it with
+_WIN32` parts) cannot run on Linux. The Linux desktop app can be run in a
+container under Xvfb (`Xvfb :99 &`, `DISPLAY=:99 MDV_NO_DETACH=1
+build/linux-release/mdv FILE`, screenshots with ImageMagick `import`). At least syntax-check it with
 mingw-w64 (`apt install gcc-mingw-w64-x86-64`), for example:
 
 ```

@@ -112,5 +112,5 @@ if(NOT WIN32)
                                   "${CMAKE_CURRENT_SOURCE_DIR}/render/cases/code.md")
     # settings.ini goes to the build folder, not the user's.
     set_tests_properties(app.smoke PROPERTIES LABELS app TIMEOUT 120
-        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home;HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home")
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home/config;HOME=${CMAKE_CURRENT_BINARY_DIR}/app-home")
 endif()

@@ -18,7 +18,7 @@ char *link_resolve(const char *doc_path, const char *local);
 int link_line_anchor(const char *anchor);
 
 /* Starts Neovim at `line` of `path` in a console window of its own.
- * Windows only (false elsewhere, or when nvim is not on PATH). */
+ * False when it could not start (no terminal found on Linux). */
 bool link_open_in_nvim(const char *path, int line);
 
 /* "\\server\share\x", "//server/x", "\\?\UNC\..." : a path Windows

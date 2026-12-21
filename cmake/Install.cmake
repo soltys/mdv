@@ -1,4 +1,4 @@
-# cmake --install: mdv.exe is self-contained (fonts and the Neovim config
+# cmake --install: mdv (mdv.exe) is self-contained (fonts and the Neovim config
 # are embedded), so installing is copying one file. On Windows the default
 # location (a folder meant to be on PATH) is the first of:
 #   1. the PATH_APPS environment variable,
@@ -9,7 +9,36 @@
 #   cmake --install build/vs2026 --config Release [--prefix <dir>]
 
 if(NOT WIN32)
-    install(TARGETS mdv RUNTIME DESTINATION bin COMPONENT mdv)
+    # Linux: bin/mdv (self-contained like mdv.exe), a desktop entry for
+    # menus, docks and "Open with" on Markdown files, and the icon in the
+    # sizes desktops ask for. mdv's app id ("mdv", SDL_SetAppMetadata in
+    # app.c) matches the entry's name, so Wayland docks show its icon.
+    #   cmake --preset linux-release -DCMAKE_INSTALL_PREFIX=$HOME/.local
+    #   cmake --build --preset linux-install
+    include(GNUInstallDirs)
+    install(TARGETS mdv RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT mdv)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # Exec= is the full path of the installed binary, so the prefix is
+        # read at install time (cmake --install --prefix wins).
+        install(CODE "
+            set(MDV_BIN \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
+            configure_file(\"${PROJECT_SOURCE_DIR}/cmake/linux/mdv.desktop.in\"
+                           \"${CMAKE_CURRENT_BINARY_DIR}/generated/mdv.desktop\" @ONLY)" COMPONENT mdv)
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/mdv.desktop"
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT mdv)
+        foreach(_icon IN ITEMS "16:" "32:@2x" "48:@3x" "64:@4x" "128:@8x" "256:@16x")
+            string(REPLACE ":" ";" _icon "${_icon}")
+            list(GET _icon 0 _px)
+            list(LENGTH _icon _n)
+            set(_suffix "")
+            if(_n GREATER 1)
+                list(GET _icon 1 _suffix)
+            endif()
+            install(FILES "${PROJECT_SOURCE_DIR}/art/png/mdv-icon${_suffix}.png"
+                    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${_px}x${_px}/apps
+                    RENAME mdv.png COMPONENT mdv)
+        endforeach()
+    endif()
     return()
 endif()
 

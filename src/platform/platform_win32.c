@@ -279,10 +279,45 @@ long long platform_pipe_read(SDL_IOStream *io, char *dst, size_t size)
 
 /* -------------------------------------------------------- processes -- */
 
-bool platform_open_console(const char *command_line)
+/* Appends one argument quoted the way CommandLineToArgvW (and the C
+ * runtime) split it back: in "...", a run of backslashes doubled before a
+ * quote or the closing quote, a quote escaped. */
+static void quote_arg(char *dst, size_t *at, const char *arg)
 {
+    if (*arg && !SDL_strpbrk(arg, " \t\"")) {
+        for (const char *p = arg; *p; ++p) dst[(*at)++] = *p;
+        return;
+    }
+    dst[(*at)++] = '"';
+    for (const char *p = arg;; ++p) {
+        size_t slashes = 0;
+        while (*p == '\\') { ++slashes; ++p; }
+        if (!*p) {
+            for (size_t k = 0; k < slashes * 2; ++k) dst[(*at)++] = '\\';
+            break;
+        }
+        if (*p == '"') slashes = slashes * 2 + 1;
+        for (size_t k = 0; k < slashes; ++k) dst[(*at)++] = '\\';
+        dst[(*at)++] = *p;
+    }
+    dst[(*at)++] = '"';
+}
+
+bool platform_open_console(const char *const *argv)
+{
+    size_t cap = 1;
+    for (int i = 0; argv[i]; ++i) cap += 2 * SDL_strlen(argv[i]) + 3;
+    char *line = SDL_malloc(cap);
+    if (!line) return false;
+    size_t at = 0;
+    for (int i = 0; argv[i]; ++i) {
+        if (i) line[at++] = ' ';
+        quote_arg(line, &at, argv[i]);
+    }
+    line[at] = '\0';
     bool started = false;
-    WCHAR *wcmd = (WCHAR *)SDL_iconv_utf8_ucs2(command_line);
+    WCHAR *wcmd = (WCHAR *)SDL_iconv_utf8_ucs2(line);
+    SDL_free(line);
     if (wcmd) {
         STARTUPINFOW si;
         SDL_zero(si);
