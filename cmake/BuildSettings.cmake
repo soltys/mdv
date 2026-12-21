@@ -5,8 +5,8 @@
 # Windows builds use MSVC; GCC and Clang are for Linux (and macOS
 # development builds).
 if(WIN32 AND NOT MSVC)
-    message(WARNING "mdv for Windows is built with MSVC (Visual Studio). "
-                    "Other Windows compilers are not supported.")
+    message(FATAL_ERROR "mdv for Windows is built with MSVC (Visual Studio). "
+                        "Other Windows compilers are not supported.")
 endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
