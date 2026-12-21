@@ -231,6 +231,7 @@ FunctionEnd
 ;--------------------------------
 
 Section "-mdv" SecMdv
+  !insertmacro MDV_STEP "" 5 "Preparing"
   Call mdvRemoveOldMd
   Call mdvRemovePreviousDir
   SetOutPath "$INSTDIR"
@@ -242,7 +243,9 @@ Section "-mdv" SecMdv
     Rename "$INSTDIR\mdv.exe" "$INSTDIR\mdv.exe.old"
   ${EndIf}
   @CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS@
+  !insertmacro MDV_STEP "" 15 "Copying mdv.exe"
   @CPACK_NSIS_FULL_INSTALL@
+  !insertmacro MDV_STEP "" 55 "Registering mdv"
   Delete "$INSTDIR\mdv.exe.old"
   ClearErrors
   ${If} $mdvMovedFrom != ""
@@ -273,6 +276,7 @@ Section "-mdv" SecMdv
   WriteRegDWORD HKCU "${MDV_UNINSTKEY}" "EstimatedSize" "$0"
 
   ${If} $mdvOpt1 = 1
+    !insertmacro MDV_STEP "" 70 "Adding mdv to PATH"
     Call mdvAddToPath
   ${Else}
     ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
@@ -280,6 +284,7 @@ Section "-mdv" SecMdv
       Call mdvRemoveFromPath
     ${EndIf}
   ${EndIf}
+  !insertmacro MDV_STEP "" 80 "Creating shortcuts"
   ${If} $mdvOpt2 = 1
     CreateShortcut "$SMPROGRAMS\mdv.lnk" "$INSTDIR\mdv.exe" "" "$INSTDIR\mdv.exe" 0 SW_SHOWNORMAL "" "Markdown viewer and editor"
   ${Else}
@@ -291,6 +296,7 @@ Section "-mdv" SecMdv
     Delete "$DESKTOP\mdv.lnk"
   ${EndIf}
   ${If} $mdvOpt4 = 1
+    !insertmacro MDV_STEP "" 90 "Adding mdv to Open with"
     Call mdvAddOpenWith
   ${Else}
     Call mdvRemoveOpenWith
@@ -300,6 +306,7 @@ Section "-mdv" SecMdv
   ${EndIf}
   ${If} $mdvCopilot = 1
   ${AndIf} $mdvOpt5 = 1
+    !insertmacro MDV_STEP "" 95 "Installing the Copilot skill"
     SetOutPath "${MDV_SKILL_DIR}"
     File "${MDV_SKILL_FILE}"
     WriteRegDWORD HKCU "${MDV_REGKEY}" "SkillInstalled" 1
@@ -308,19 +315,24 @@ Section "-mdv" SecMdv
     Call mdvRemoveSkill
   ${EndIf}
   @CPACK_NSIS_EXTRA_INSTALL_COMMANDS@
+  !insertmacro MDV_STEP "" 100 "Done"
 SectionEnd
 
 Section "Uninstall"
+  !insertmacro MDV_STEP "un." 10 "Removing shortcuts"
   @CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS@
   Delete "$SMPROGRAMS\mdv.lnk"
   Delete "$DESKTOP\mdv.lnk"
+  !insertmacro MDV_STEP "un." 25 "Removing Open with"
   Call un.mdvRemoveOpenWith
   Call un.mdvRemoveSkill
   ReadRegDWORD $0 HKCU "${MDV_REGKEY}" "AddedToPath"
   ${If} $0 = 1
+    !insertmacro MDV_STEP "un." 40 "Removing mdv from PATH"
     Call un.mdvRemoveFromPath
   ${EndIf}
 
+  !insertmacro MDV_STEP "un." 60 "Deleting mdv's files"
 @CPACK_NSIS_DELETE_FILES@
 @CPACK_NSIS_DELETE_DIRECTORIES@
   Delete "$INSTDIR\mdv.exe.old"
@@ -340,6 +352,7 @@ Section "Uninstall"
     RMDir /r "$APPDATA\mdv"
   ${EndIf}
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  !insertmacro MDV_STEP "un." 100 "Done"
 SectionEnd
 
 ;--------------------------------

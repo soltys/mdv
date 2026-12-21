@@ -92,6 +92,9 @@ Var mdvTgI2
 Var mdvTgI3
 Var mdvTgI4
 Var mdvTgI5
+Var mdvProg     ; our progress bar on the install page (0 before it shows, and in /S)
+Var mdvProgPos
+Var mdvStepText ; the line under the title: what is being done now
 
 !macro MDV_COLORS h fg bg
   ${If} $mdvLight = 1
@@ -182,6 +185,14 @@ Var mdvTgI5
   !undef _MDV_Y2
   !undef _MDV_XT
   !undef _MDV_YT
+!macroend
+
+; In a Section: !insertmacro MDV_STEP "" 40 "Adding mdv to PATH" ("un." in the
+; uninstaller).
+!macro MDV_STEP un pct text
+  Push ${pct}
+  Push `${text}`
+  Call ${un}mdvStep
 !macroend
 
 ; Everything below exists twice: for the installer ("") and the uninstaller ("un.").
@@ -531,24 +542,32 @@ Function ${un}mdvInstShow
   SendMessage $0 ${WM_SETFONT} $mdvFontHead 1
   !insertmacro MDV_COLORS $0 TEXT BG
 
-  GetDlgItem $0 $mdvDlg 1006 ; current step
-  System::Call 'user32::GetWindowLongW(p r0, i -16) i .r1'
-  IntOp $1 $1 | 0x4081 ; SS_CENTER | SS_NOPREFIX | SS_ENDELLIPSIS
-  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)'
+  ; NSIS's own status line and bar are hidden: its bar moves by script
+  ; lines, so a quick install jumps from empty to full in a blink. Ours is
+  ; moved by the section (MDV_STEP), one named step at a time.
+  GetDlgItem $0 $mdvDlg 1006
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $mdvDlg 1004
+  ShowWindow $0 ${SW_HIDE}
+
   !insertmacro MDV_SCALE $2 48
-  !insertmacro MDV_SCALE $3 220
+  !insertmacro MDV_SCALE $3 224
   !insertmacro MDV_SCALE $4 504
   !insertmacro MDV_SCALE $5 24
-  System::Call 'user32::SetWindowPos(p r0, p 0, i r2, i r3, i r4, i r5, i 0x14)'
+  ; SS_CENTER | SS_NOPREFIX | SS_ENDELLIPSIS
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w "Starting", i 0x50004081, i r2, i r3, i r4, i r5, p $mdvDlg, p 0, p 0, p 0) p .r0'
   SendMessage $0 ${WM_SETFONT} $mdvFontBody 1
   !insertmacro MDV_COLORS $0 MUTED BG
+  StrCpy $mdvStepText $0
 
-  GetDlgItem $0 $mdvDlg 1004 ; progress bar: unthemed, so it takes our colours
+  ; Unthemed (so it takes our colours), smooth, rounded, 0-100.
+  !insertmacro MDV_SCALE $2 96
+  !insertmacro MDV_SCALE $3 264
+  !insertmacro MDV_SCALE $4 408
+  !insertmacro MDV_SCALE $5 8
+  System::Call 'user32::CreateWindowExW(i 0, w "msctls_progress32", w "", i 0x50000001, i r2, i r3, i r4, i r5, p $mdvDlg, p 0, p 0, p 0) p .r0'
   System::Call 'uxtheme::SetWindowTheme(p r0, w "", w "")'
-  System::Call 'user32::GetWindowLongW(p r0, i -16) i .r1'
-  IntOp $1 $1 & 0xFF7FFFFF ; no WS_BORDER
-  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)'
-  System::Call 'user32::SetWindowLongW(p r0, i -20, i 0)'
+  SendMessage $0 0x406 0 100 ; PBM_SETRANGE32
   ${If} $mdvLight = 1
     SendMessage $0 0x409 0 ${L_ACC_REF}  ; PBM_SETBARCOLOR
     SendMessage $0 0x2001 0 ${L_RULE_REF} ; PBM_SETBKCOLOR
@@ -556,11 +575,37 @@ Function ${un}mdvInstShow
     SendMessage $0 0x409 0 ${D_ACC_REF}
     SendMessage $0 0x2001 0 ${D_RULE_REF}
   ${EndIf}
-  !insertmacro MDV_SCALE $2 96
-  !insertmacro MDV_SCALE $3 262
-  !insertmacro MDV_SCALE $4 408
-  !insertmacro MDV_SCALE $5 4
-  System::Call 'user32::SetWindowPos(p r0, p 0, i r2, i r3, i r4, i r5, i 0x34)'
+  !insertmacro MDV_ROUND $0 408 8 4
+  StrCpy $mdvProgPos 0
+  SendMessage $0 0x402 0 0 ; PBM_SETPOS
+  StrCpy $mdvProg $0
+FunctionEnd
+
+; One install / uninstall step: show its text and slide the bar up to pct.
+; Runs on the install thread; the window lives on the UI thread, which
+; repaints while this one sleeps. Nothing to do in a silent install.
+; Stack: pct, text (text on top). Keeps every register.
+Function ${un}mdvStep
+  Exch $R0 ; text
+  Exch
+  Exch $R1 ; pct
+  ${If} $mdvProg != ""
+  ${AndIf} $mdvProg != 0
+    SendMessage $mdvStepText ${WM_SETTEXT} 0 "STR:$R0"
+    ${DoWhile} $mdvProgPos < $R1
+      IntOp $mdvProgPos $mdvProgPos + 3
+      ${If} $mdvProgPos > $R1
+        StrCpy $mdvProgPos $R1
+      ${EndIf}
+      SendMessage $mdvProg 0x402 $mdvProgPos 0 ; PBM_SETPOS
+      Sleep 10
+    ${Loop}
+    ${If} $R1 >= 100
+      Sleep 400 ; let the full bar be seen before the next page
+    ${EndIf}
+  ${EndIf}
+  Pop $R1
+  Pop $R0
 FunctionEnd
 
 !undef MDV_UN
