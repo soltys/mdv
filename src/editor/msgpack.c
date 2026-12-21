@@ -160,10 +160,16 @@ const MpObj *mp_map_get(const MpObj *m, const char *key)
 
 static void put(MpBuf *b, const void *p, size_t n)
 {
-    if (b->len + n > b->cap) {
-        size_t cap = b->cap ? b->cap * 2 : 256;
-        while (cap < b->len + n) cap *= 2;
-        b->data = SDL_realloc(b->data, cap);
+    if (b->failed) return;
+    if (n > b->cap - b->len) {
+        size_t cap = b->cap ? b->cap : 256;
+        while (cap - b->len < n) {
+            if (cap > SIZE_MAX / 2) { b->failed = true; return; }
+            cap *= 2;
+        }
+        char *data = SDL_realloc(b->data, cap);
+        if (!data) { b->failed = true; return; }
+        b->data = data;
         b->cap = cap;
     }
     SDL_memcpy(b->data + b->len, p, n);
@@ -214,4 +220,5 @@ void mp_buf_free(MpBuf *b)
     SDL_free(b->data);
     b->data = NULL;
     b->len = b->cap = 0;
+    b->failed = false;
 }

@@ -199,7 +199,7 @@ bool input_event(const SDL_Event *e)
     case SDL_EVENT_QUIT:
         app_request_quit();
         break;
-    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_DOWN: {
         const KeyContext ctx = {
             .viewer_focused = app.focus == PANE_VIEWER,
             .both_panes = app_editor_visible() && app_viewer_visible(),
@@ -223,6 +223,7 @@ bool input_event(const SDL_Event *e)
         else if (app.focus == PANE_EDITOR && app.np_ok) break; /* the pane has its own keys */
         else viewer_key(&e->key);
         break;
+    }
     case SDL_EVENT_TEXT_INPUT:
         if (app.help.shown) break;
         if (app.search.active) {

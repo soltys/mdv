@@ -46,6 +46,7 @@ const MpObj *mp_map_get(const MpObj *map, const char *key);
 typedef struct MpBuf {
     char *data;
     size_t len, cap;
+    bool failed; /* out of memory: the message is incomplete, do not send it */
 } MpBuf;
 
 void mp_w_bool(MpBuf *b, bool v);

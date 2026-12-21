@@ -86,7 +86,7 @@ static int check_api_version(Nvim *nv)
 {
     MpBuf b = {0};
     uint32_t id = begin_request(nv, &b, "nvim_get_api_info", 0);
-    bool sent = b.len && SDL_WriteIO(nv->in, b.data, b.len) == b.len;
+    bool sent = b.len && !b.failed && SDL_WriteIO(nv->in, b.data, b.len) == b.len;
     mp_buf_free(&b);
     if (!sent) return 0;
 
@@ -337,7 +337,7 @@ static int SDLCALL reader_main(void *userdata)
 
 static void send(Nvim *nv, MpBuf *b)
 {
-    if (nv->in && b->len) SDL_WriteIO(nv->in, b->data, b->len);
+    if (nv->in && b->len && !b->failed) SDL_WriteIO(nv->in, b->data, b->len);
     mp_buf_free(b);
 }
 

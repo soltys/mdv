@@ -620,9 +620,8 @@ static bool parse_arrow(Cur *c, EdgeOp *e)
         c->p++;
     }
     const char *b = c->p;
-    int dashes = 0, dots = 0, eqs = 0, tildes = 0;
+    int dots = 0, eqs = 0, tildes = 0; /* the rest of the run is dashes */
     while (c->p < c->end && (*c->p == '-' || *c->p == '.' || *c->p == '=' || *c->p == '~')) {
-        dashes += *c->p == '-';
         dots += *c->p == '.';
         eqs += *c->p == '=';
         tildes += *c->p == '~';
