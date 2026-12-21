@@ -297,6 +297,12 @@ Function ${un}mdvInitWindow
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT, i 36, *i ${L_TEXT_REF}, i 4)'
   ${EndIf}
 
+  ; No small icon in the title bar: with the bar in the header's colour it
+  ; floated above the header's own big icon like a stray copy. The taskbar
+  ; and Alt+Tab still show it. SetWindowThemeAttribute(WTA_NONCLIENT,
+  ; {WTNCA_NODRAWICON, WTNCA_NODRAWICON}).
+  System::Call 'uxtheme::SetWindowThemeAttribute(p $HWNDPARENT, i 1, *l 0x0000000200000002, i 8)'
+
   ; mdv's pixel-art icon at an exact size from the .ico (64 or 128), so it
   ; stays sharp.
   !insertmacro MDV_SCALE $0 64
