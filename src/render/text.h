@@ -6,7 +6,7 @@
  * with custom blend modes, so each colour channel of a pixel gets its own
  * coverage. Falls back to SDL_ttf's grayscale glyphs where the renderer has
  * no custom blending (the software renderer), when Windows has ClearType
- * off, or with MDV_FONT_AA=grayscale. */
+ * off, and on other systems. */
 
 #include <stdbool.h>
 #include <stddef.h>

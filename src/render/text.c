@@ -370,12 +370,6 @@ static void SDLCALL destroy_text(void *userdata, TTF_Text *text)
 static bool want_subpixel(bool *bgr)
 {
     *bgr = false;
-    const char *env = SDL_getenv("MDV_FONT_AA");
-    if (env) {
-        if (SDL_strcasecmp(env, "grayscale") == 0 || SDL_strcasecmp(env, "gray") == 0) return false;
-        if (SDL_strcasecmp(env, "bgr") == 0) { *bgr = true; return true; }
-        if (SDL_strcasecmp(env, "subpixel") == 0 || SDL_strcasecmp(env, "rgb") == 0) return true;
-    }
 #ifdef _WIN32
     /* Follow the ClearType setting: off, or standard smoothing, means
      * grayscale; the panel's subpixel order comes from ClearType Tuner. */
@@ -387,7 +381,7 @@ static bool want_subpixel(bool *bgr)
         *bgr = order == FE_FONTSMOOTHINGORIENTATIONBGR;
     return true;
 #else
-    return env != NULL; /* Linux builds: grayscale unless asked */
+    return false; /* other systems: grayscale */
 #endif
 }
 

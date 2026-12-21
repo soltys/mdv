@@ -83,9 +83,8 @@ static bool grow(void **items, int count, int *cap, size_t item_size)
  * to pixels: a little sharper, a little harder. Full ("normal") hinting also
  * squeezes every glyph and its advance onto whole pixels; Source Serif 4 and
  * the Nerd Font have no hints of their own, so FreeType's auto-hinter does
- * that and the letters come out boxy and unevenly spaced.
- * MDV_FONT_HINTING=none | light | normal overrides it. */
-static TTF_HintingFlags text_hinting = TTF_HINTING_NONE;
+ * that and the letters come out boxy and unevenly spaced. */
+static const TTF_HintingFlags text_hinting = TTF_HINTING_NONE;
 
 static TTF_Font *open_asset(int asset, float px, TTF_HintingFlags hinting)
 {
@@ -191,12 +190,6 @@ static const int serif_assets[] = {
 bool fonts_init(float warm_px, bool serif)
 {
     if (!TTF_Init()) return false;
-    const char *hint = SDL_getenv("MDV_FONT_HINTING");
-    if (hint) {
-        if (SDL_strcasecmp(hint, "normal") == 0) text_hinting = TTF_HINTING_NORMAL;
-        else if (SDL_strcasecmp(hint, "none") == 0) text_hinting = TTF_HINTING_NONE;
-        else if (SDL_strcasecmp(hint, "light") == 0) text_hinting = TTF_HINTING_LIGHT;
-    }
     TIMING_MARK("TTF_Init (FreeType, HarfBuzz)");
     /* Warm the body font (and with it FreeType, HarfBuzz and the symbol
      * fallbacks) so the first frame only has to rasterise glyphs. */
