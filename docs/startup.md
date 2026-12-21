@@ -61,9 +61,11 @@
     are in). `dwmapi.dll` is not imported; SDL has already loaded it.
 
 Which renderer starts fastest depends on the GPU driver. mdv uses SDL's
-default (Direct3D 11 on Windows); `--renderer=NAME` or the `MDV_RENDERER`
-environment variable picks another one: `direct3d12`, `opengl`, or
-`software`, which loads no GPU driver at all.
+default (Direct3D 11 on Windows); `--renderer=NAME` picks another one for
+one run: `direct3d12`, `opengl`, or `software`, which loads no GPU driver at
+all. To use the software renderer on every start, put `renderer=software` in
+`%LOCALAPPDATA%\soltys\mdv\settings.ini` (`renderer=default` goes back to
+Direct3D 11); `--renderer` wins over it.
 
 ## Startup timing log
 

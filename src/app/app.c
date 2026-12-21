@@ -538,11 +538,11 @@ int app_main(int argc, char **argv)
     if (edit) editpane_begin_nvim(file); /* overlaps with window creation */
     TIMING_MARK("spawn Neovim start thread (-e only)");
 
-    /* 2. Window + renderer. The renderer is --renderer, else MDV_RENDERER,
-     *    else SDL's choice (Direct3D 11 on Windows). */
+    /* 2. Window + renderer. The renderer is --renderer, else software when
+     *    settings.ini says renderer=software, else SDL's choice (Direct3D 11
+     *    on Windows). */
     const char *renderer_name = opts.renderer;
-    if (!renderer_name || !*renderer_name) renderer_name = SDL_getenv("MDV_RENDERER");
-    if (renderer_name && !*renderer_name) renderer_name = NULL;
+    if (!renderer_name || !*renderer_name) renderer_name = saved.software ? SDL_SOFTWARE_RENDERER : NULL;
 
     /* No vsync until the first full page is up: a frame before it (window
      * shown while the page is still loading) must not wait a refresh for

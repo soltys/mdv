@@ -110,7 +110,7 @@ Choices that look odd without their reason. Newest last.
 | Neovim embedded (`nvim --embed`, ext_linegrid), started on first use | Real Vim editing without slowing the viewer's start; Notepad pane as fallback when nvim is missing |
 | App shortcuts on Ctrl+Shift, not Ctrl+Alt | AltGr is Ctrl+Alt on Polish keyboards (ó, ś) |
 | Fonts and grammar tables zstd-packed in the exe, unpacked on workers | Smaller exe maps and scans faster (antivirus cost grows with size) |
-| Direct3D 11 renderer by default | Measured on the maintainer's machine; `--renderer` picks another |
+| Direct3D 11 renderer by default | Measured on the maintainer's machine; `--renderer` picks another, `renderer=software` in settings.ini forces software |
 | No hinting for text, full hinting for mono; own subpixel text engine | Unhinted fonts looked boxy with the autohinter; mono needs integer advances for the editor grid |
 | Emoji as COLRv1 painted with HarfBuzz raster | Smaller than the SVG copy and draws faster |
 | Math typeset with Noto Sans Math's MATH table | No TeX engine, no network |

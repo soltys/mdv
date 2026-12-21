@@ -86,7 +86,11 @@ mdv remembers between runs the theme (light, dark, or following Windows), the
 font, the preview zoom and text size, the split's orientation and editor side, and the
 window's place and size (and whether it was maximized). They are saved in
 `%LOCALAPPDATA%\soltys\mdv\settings.ini` (next to mdv.exe in a default install) when mdv closes. A theme or font given on the
-command line (`--dark`, `--sans`, ...) is for that run only. mdv still opens
+command line (`--dark`, `--sans`, ...) is for that run only.
+settings.ini also has a line mdv never changes by itself: `renderer=default`
+draws with Direct3D 11, and `renderer=software` (edit it by hand, with mdv
+closed) forces SDL's software renderer, which needs no GPU driver but draws
+text in grayscale instead of ClearType. mdv still opens
 as a viewer: Neovim starts only when the editor is asked for.
 
 The preview has a thin scroll bar on its right edge, in the theme's colours. It

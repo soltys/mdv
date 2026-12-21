@@ -100,6 +100,9 @@ static void apply(Settings *s, const char *key, const char *v)
         if (k[2] < 200 || k[3] < 150) return;
         s->x = k[0], s->y = k[1], s->w = k[2], s->h = k[3];
         s->has_window = true;
+    } else if (SDL_strcmp(key, "renderer") == 0) {
+        if (SDL_strcmp(v, "software") == 0) s->software = true;
+        else if (SDL_strcmp(v, "default") == 0) s->software = false;
     } else if (SDL_strcmp(key, "maximized") == 0) {
         if (parse_int(v, &n)) s->maximized = n != 0;
     }
@@ -148,7 +151,7 @@ void settings_load(Settings *s)
 void settings_save(const Settings *s)
 {
     static const char *const themes[] = {"system", "light", "dark"};
-    char text[512];
+    char text[640];
     int n = SDL_snprintf(text, sizeof text,
                          "# mdv remembers these between runs; written when mdv closes.\n"
                          "theme=%s\n"
@@ -156,10 +159,12 @@ void settings_save(const Settings *s)
                          "zoom=%d\n"
                          "text_size=%d\n"
                          "split=%s\n"
-                         "editor=%s\n",
+                         "editor=%s\n"
+                         "# renderer=software draws without the GPU (grayscale text); default: Direct3D 11\n"
+                         "renderer=%s\n",
                          themes[SDL_clamp(s->theme, 0, 2)], s->serif ? "serif" : "sans",
                          (int)SDL_lroundf(s->zoom * 100.0f), s->text_size, s->vertical ? "side-by-side" : "stacked",
-                         s->editor_second ? "second" : "first");
+                         s->editor_second ? "second" : "first", s->software ? "software" : "default");
     if (s->has_window && n > 0 && n < (int)sizeof text) {
         n += SDL_snprintf(text + n, sizeof text - (size_t)n, "window=%d,%d,%d,%d\nmaximized=%d\n",
                           s->x, s->y, s->w, s->h, s->maximized ? 1 : 0);

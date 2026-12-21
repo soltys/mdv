@@ -18,7 +18,7 @@ Files are grouped by layer in `src/` (see [architecture.md](architecture.md#laye
 | `src/app/cli.c` | Command line options, `--help` / `--version` text |
 | `src/view/chrome.c` | Custom title bar (window procedure wrapper, buttons, Snap Layouts) |
 | `src/view/tabbar.c`, `src/view/outline.c` | Tab strip; outline panel (Ctrl+Shift+T) |
-| `src/app/settings.c` | settings.ini: theme, font, zoom, text size, split, window place |
+| `src/app/settings.c` | settings.ini: theme, font, zoom, text size, split, window place, renderer |
 | `src/platform/watch.c` | Reload when the open file changes on disk |
 | `src/document/links.c`, `src/document/slug.c` | Where local links and images point; GitHub-style heading anchors |
 | `src/app/export.c` | Headless `--png` rendering |

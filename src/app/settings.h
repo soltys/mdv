@@ -18,6 +18,8 @@ typedef struct Settings {
     bool has_window;    /* x, y, w, h hold the last normal window place */
     int x, y, w, h;     /* window position and size when not maximized */
     bool maximized;
+    bool software;      /* renderer=software: draw with SDL's software renderer
+                         * (only set by hand; mdv itself never changes it) */
 } Settings;
 
 /* Fills `s` with the defaults, then whatever the file says. */
