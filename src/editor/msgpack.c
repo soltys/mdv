@@ -1,5 +1,6 @@
 #include "msgpack.h"
 #include <SDL3/SDL.h>
+#include <string.h>
 
 /* ------------------------------------------------------------ decode -- */
 
@@ -201,7 +202,10 @@ static void mp_w_str(MpBuf *b, const char *s, size_t n)
     put(b, s, n);
 }
 
-void mp_w_cstr(MpBuf *b, const char *s) { mp_w_str(b, s, SDL_strlen(s)); }
+/* strlen, not SDL_strlen: the compiler folds it for the method-name
+ * literals, so it sees that the long-string branch never runs for them
+ * (GCC 15 otherwise warns -Wstringop-overread in LTO builds). */
+void mp_w_cstr(MpBuf *b, const char *s) { mp_w_str(b, s, strlen(s)); }
 
 void mp_w_array(MpBuf *b, uint32_t n)
 {
