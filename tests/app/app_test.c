@@ -98,9 +98,16 @@ static void do_step(void)
         break;
     case 3:
         CHECK(app.help.shown);
-        key(SDLK_ESCAPE, 0); /* any key closes it */
+        key(SDLK_EQUALS, CTRL); /* zoom keys resize the help, not close it */
         break;
     case 4:
+        CHECK(app.help.shown);
+        CHECK(SDL_fabsf(app.zoom - 1.1f) < 0.01f);
+        CHECK(SDL_fabsf(help_scale() - 1.1f * app_scale()) < 0.01f);
+        key(SDLK_0, CTRL);
+        key(SDLK_ESCAPE, 0); /* any other key closes it */
+        break;
+    case 5:
         CHECK(!app.help.shown);
         key(SDLK_F, CTRL);
         text("i");
@@ -109,7 +116,7 @@ static void do_step(void)
         text("m");
         key(SDLK_RETURN, 0);
         break;
-    case 5:
+    case 6:
         CHECK(!app.search.active);
         CHECK_STR(app.search.last, "item");
         CHECK(app.search.found);
@@ -117,81 +124,81 @@ static void do_step(void)
         key(SDLK_N, 0);
         key(SDLK_ESCAPE, 0);
         break;
-    case 6:
+    case 7:
         CHECK(app.view.hl_query[0] == 0); /* Esc stopped tinting the matches */
         key(SDLK_EQUALS, CTRL);
         key(SDLK_EQUALS, CTRL);
         key(SDLK_EQUALS, CTRL);
         break;
-    case 7:
+    case 8:
         CHECK(SDL_fabsf(app.zoom - 1.3f) < 0.01f);
         key(SDLK_0, CTRL);
         key(SDLK_EQUALS, CTRL | SHIFT); /* text size + 1 */
         break;
-    case 8:
+    case 9:
         CHECK(SDL_fabsf(app.zoom - 1.0f) < 0.01f);
         CHECK(app.view.body_px == VIEW_BODY_PX_DEFAULT + 1.0f);
         key(SDLK_0, CTRL | SHIFT);
         key(SDLK_T, CTRL | SHIFT);
         break;
-    case 9:
+    case 10:
         CHECK(app.view.body_px == VIEW_BODY_PX_DEFAULT);
         CHECK(app.outline.visible);
         CHECK(app.outline_rect.w > 0);
         key(SDLK_T, CTRL | SHIFT);
         key(SDLK_F8, 0);
         break;
-    case 10:
+    case 11:
         CHECK(!app.outline.visible);
         CHECK(app.dark); /* started with --light */
         CHECK(app.view.theme.bg.r == THEME_DARK.bg.r);
         key(SDLK_F8, 0);
         key(SDLK_F7, 0);
         break;
-    case 11:
+    case 12:
         CHECK(!app.dark);
         CHECK(app.view.serif); /* started with --sans */
         key(SDLK_F7, 0);
         key(SDLK_END, 0);
         break;
-    case 12:
+    case 13:
         CHECK(app.view.scroll > 0);
         key(SDLK_HOME, 0);
         break;
-    case 13:
+    case 14:
         CHECK(app.view.scroll == 0);
         /* A link to another file, then back and forward. */
         nav_to_file(files[1], "code-math-and-diagrams");
         break;
-    case 14:
+    case 15:
         CHECK(ends_with(view_path(), "code.md"));
         CHECK_INT(app.tabs.v[app.tabs.active]->back_count, 1);
         key(SDLK_LEFT, ALT);
         break;
-    case 15:
+    case 16:
         CHECK(ends_with(view_path(), "page.md"));
         key(SDLK_RIGHT, ALT);
         break;
-    case 16:
+    case 17:
         CHECK(ends_with(view_path(), "code.md"));
         key(SDLK_LEFT, ALT);
         key(SDLK_F5, 0);
         break;
-    case 17:
+    case 18:
         CHECK(ends_with(view_path(), "page.md"));
         SDL_SetWindowSize(app.window, cycle % 2 ? 900 : 1200, 700);
         key(SDLK_A, CTRL); /* select all */
         break;
-    case 18:
+    case 19:
         CHECK(view_has_selection(&app.view));
         key(SDLK_W, CTRL); /* close the tab on screen */
         break;
-    case 19:
+    case 20:
         CHECK_INT(app.tabs.count, 1);
         CHECK(ends_with(view_path(), "code.md"));
         key(SDLK_W, CTRL); /* the last tab: back to the empty window */
         break;
-    case 20:
+    case 21:
         CHECK_INT(app.tabs.count, 1);
         CHECK(app.view.doc == NULL);
         CHECK(app_current_path() == NULL);

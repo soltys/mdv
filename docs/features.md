@@ -25,7 +25,7 @@ Notepad-style editor in the same place (and says which version it found).
 
 | Shortcut | What it does |
 | :--- | :--- |
-| `F1` | Show / hide a list of all shortcuts, grouped by topic (scroll it with the wheel, arrows, PgUp / PgDn, Home / End when the window is small; any other key closes it) |
+| `F1` | Show / hide a list of all shortcuts, grouped by topic (scroll it with the wheel, arrows, PgUp / PgDn, Home / End when the window is small; it follows the preview zoom, and `Ctrl+=` / `Ctrl+-` / `Ctrl+0` or `Ctrl+wheel` resize it while open; any other key closes it) |
 | `F2` | Copy the full path of the open file |
 | `F5` | Reload the file from disk (through Neovim when it runs; unsaved edits are kept). mdv also reloads by itself when the file changes on disk |
 | `F7` | Switch the text between Source Serif 4 (the default) and Open Sans (also `--sans`, or the **Aa** button in the title bar, left of minimize) |

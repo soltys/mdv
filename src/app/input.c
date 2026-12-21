@@ -187,6 +187,17 @@ void input_draw_autoscroll(SDL_Renderer *r)
     autoscroll_draw(&app.autoscroll, r, &app.view.theme, app.window, app_scale());
 }
 
+/* Ctrl+wheel (and a touchpad pinch): zoom in steps of 10%. */
+static void zoom_wheel(float dy)
+{
+    app.zoom_wheel += dy;
+    const int steps = (int)app.zoom_wheel;
+    if (steps != 0) {
+        app.zoom_wheel -= (float)steps;
+        action_set_zoom(app.zoom + 0.1f * (float)steps);
+    }
+}
+
 bool input_event(const SDL_Event *e)
 {
     if (app.autoscroll.active) {
@@ -211,6 +222,11 @@ bool input_event(const SDL_Event *e)
             break;
         }
         if (app.help.shown) {
+            /* Zoom keys resize the help (it follows the preview zoom). */
+            if (b && (b->action == ACT_ZOOM_IN || b->action == ACT_ZOOM_OUT || b->action == ACT_ZOOM_RESET)) {
+                action_run(b->action, b->arg);
+                break;
+            }
             help_key(e->key.key);
             break;
         }
@@ -238,12 +254,17 @@ bool input_event(const SDL_Event *e)
         if (app.focus == PANE_EDITOR && app.nvim_ok) editpane_text(e->text.text);
         break;
     case SDL_EVENT_MOUSE_WHEEL: {
-        if (app.help.shown) {
-            help_scroll_by(-e->wheel.y * 3.0f * 26.0f * app_scale());
+        const bool ctrl_wheel = (SDL_GetModState() & SDL_KMOD_CTRL) && !(SDL_GetModState() & SDL_KMOD_RALT);
+        if (app.help.shown && !ctrl_wheel) {
+            help_scroll_by(-e->wheel.y * 3.0f * 26.0f * help_scale());
             break;
         }
         float x = e->wheel.mouse_x, y = e->wheel.mouse_y;
         app_to_pixels(&x, &y);
+        if (app.help.shown) { /* Ctrl+wheel over the help: zoom it (and the preview) */
+            zoom_wheel(e->wheel.y);
+            break;
+        }
         if (app.tabs.count > 1 && app_in_rect(&app.tabbar_rect, x, y)) {
             /* Many tabs: the wheel scrolls the row. */
             tabbar_scroll_by(&app.tabbar, -(e->wheel.y - e->wheel.x) * 40.0f * app_scale());
@@ -252,15 +273,8 @@ bool input_event(const SDL_Event *e)
             outline_scroll_by(&app.outline, &app.outline_rect, -e->wheel.y * 3 * 26.0f * app_scale(),
                               app_scale());
             app.dirty = true;
-        } else if ((SDL_GetModState() & SDL_KMOD_CTRL) && !(SDL_GetModState() & SDL_KMOD_RALT) &&
-                   app_viewer_visible() && app_in_rect(&app.viewer_rect, x, y)) {
-            /* Ctrl+wheel (and a touchpad pinch): zoom in steps of 10%. */
-            app.zoom_wheel += e->wheel.y;
-            int steps = (int)app.zoom_wheel;
-            if (steps != 0) {
-                app.zoom_wheel -= (float)steps;
-                action_set_zoom(app.zoom + 0.1f * (float)steps);
-            }
+        } else if (ctrl_wheel && app_viewer_visible() && app_in_rect(&app.viewer_rect, x, y)) {
+            zoom_wheel(e->wheel.y);
         } else if (app_editor_visible() && app_in_rect(&app.editor_rect, x, y)) {
             const char *dir = e->wheel.y > 0 ? "up" : "down";
             int steps = (int)SDL_ceilf(SDL_fabsf(e->wheel.y));

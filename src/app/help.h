@@ -14,9 +14,11 @@ typedef struct Help {
 } Help;
 
 void help_toggle(void);
+/* Display scale times the preview zoom: the help follows Ctrl+= / - / 0. */
+float help_scale(void);
 void help_scroll_by(float dy);
 /* A key while the help is shown; it closes on any key but the ones that
- * scroll it. */
+ * scroll it (zoom keys are handled before, in input.c). */
 void help_key(SDL_Keycode key);
 void help_draw(SDL_Renderer *r);
 

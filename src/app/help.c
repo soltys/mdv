@@ -139,6 +139,13 @@ static float help_keys(const HelpKeys *k, SDL_Renderer *r, const char *spec, flo
     return cx - x;
 }
 
+/* The help's size: the display scale times the preview zoom, so Ctrl+= /
+ * Ctrl+- / Ctrl+wheel make the shortcuts bigger or smaller too. */
+float help_scale(void)
+{
+    return app_scale() * app.zoom;
+}
+
 void help_scroll_by(float dy)
 {
     const float to = SDL_clamp(app.help.scroll + dy, 0.0f, app.help.max);
@@ -150,7 +157,7 @@ void help_scroll_by(float dy)
 static bool scroll_key(SDL_Keycode key)
 {
     if (app.help.max <= 0) return false;
-    const float line = 26.0f * app_scale();
+    const float line = 26.0f * help_scale();
     int w = 0, h = 0;
     SDL_GetRenderOutputSize(app.renderer, &w, &h);
     const float screen = SDL_max(line, (float)h * 0.8f);
@@ -170,7 +177,7 @@ void help_draw(SDL_Renderer *r)
     if (!app.help.shown || !app.fonts_ok) return;
     int w = 0, h = 0;
     SDL_GetRenderOutputSize(r, &w, &h);
-    const float s = app_scale();
+    const float s = help_scale();
     const Theme *th = &app.view.theme;
     TTF_Font *title_font = fonts_get(FONT_MEDIUM, 22.0f * s);
     TTF_Font *head_font = fonts_get(FONT_MEDIUM, 13.0f * s);
