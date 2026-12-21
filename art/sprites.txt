@@ -11,23 +11,25 @@
 # 'sprite <name> x1 x4' writes <name>.png and <name>@4x.png; adding 'ico'
 # also writes <name>.ico with every size up to 256x256.
 
-# App icon: "mdv" on a rounded dark-blue tile (after docs/mdv-logo.svg).
+# App icon: a split window, the Markdown preview (light page, pink heading)
+# beside the editor (dark, coloured code). docs/mdv-logo.svg is the same
+# picture drawn as a vector wordmark.
 sprite mdv-icon x1 x2 x3 x4 x8 x16 ico
 .11111111111111.
-1111111111111111
-1111111111111111
-1111111111111111
-1c111c1eee11b1b1
-1cc1cc1e11e1b1b1
-1c1c1c1e11e1b1b1
-1c111c1e11e1b1b1
-1c111c1e11e1b1b1
-1c111c1e11e1b1b1
-1c111c1e11e11b11
-1c111c1eee111b11
-1111111111111111
-1111111111111111
-1111111111111111
+1777777111111111
+17eeeee11cc1bbb1
+1777777111111111
+1755555111999111
+1777777111111111
+175555711ee1cc11
+1777777111111111
+175555511a999911
+1777777111111111
+17555771cc1bbb11
+1777777111111111
+175555711c111111
+1777777111111111
+1777777111111111
 .11111111111111.
 
 # Toast / status icons.

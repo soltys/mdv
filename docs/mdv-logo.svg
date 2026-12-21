@@ -1,6 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="276" height="96" viewBox="0 0 276 96">
-  <rect width="276" height="96" rx="16" fill="#1e1e2e"/>
-  <path d="M40 72 V28 L64 52 L88 28 V72" fill="none" stroke="#cba6f7" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M112 28 V72 H136 C160 72 168 60 168 50 C168 40 160 28 136 28 Z" fill="none" stroke="#f38ba8" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M192 28 L214 72 L236 28" fill="none" stroke="#a6e3a1" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="368" height="96" viewBox="0 0 368 96">
+  <!-- The app icon (art/sprites.txt) drawn as vectors: the Markdown preview
+       beside the editor, then the name in Catppuccin Mocha colours. -->
+  <rect width="368" height="96" rx="16" fill="#1e1e2e"/>
+  <clipPath id="tile"><rect x="16" y="16" width="64" height="64" rx="10"/></clipPath>
+  <g clip-path="url(#tile)">
+    <rect x="16" y="16" width="64" height="64" fill="#313244"/>
+    <rect x="16" y="16" width="28" height="64" fill="#eff1f5"/>
+    <rect x="24" y="24" width="20" height="4" rx="2" fill="#ea76cb"/>
+    <rect x="52" y="24" width="8" height="4" rx="2" fill="#89b4fa"/>
+    <rect x="64" y="24" width="12" height="4" rx="2" fill="#a6e3a1"/>
+    <rect x="24" y="32" width="20" height="4" rx="2" fill="#8c8fa1"/>
+    <rect x="56" y="32" width="12" height="4" rx="2" fill="#fab387"/>
+    <rect x="24" y="40" width="16" height="4" rx="2" fill="#8c8fa1"/>
+    <rect x="52" y="40" width="8" height="4" rx="2" fill="#f5c2e7"/>
+    <rect x="64" y="40" width="8" height="4" rx="2" fill="#89b4fa"/>
+    <rect x="24" y="48" width="20" height="4" rx="2" fill="#8c8fa1"/>
+    <rect x="52" y="48" width="4" height="4" rx="2" fill="#f9e2af"/>
+    <rect x="56" y="48" width="16" height="4" rx="2" fill="#fab387"/>
+    <rect x="24" y="56" width="12" height="4" rx="2" fill="#8c8fa1"/>
+    <rect x="48" y="56" width="8" height="4" rx="2" fill="#89b4fa"/>
+    <rect x="60" y="56" width="12" height="4" rx="2" fill="#a6e3a1"/>
+    <rect x="24" y="64" width="16" height="4" rx="2" fill="#8c8fa1"/>
+    <rect x="52" y="64" width="4" height="4" rx="2" fill="#89b4fa"/>
+  </g>
+  <rect x="16.5" y="16.5" width="63" height="63" rx="9.5" fill="none" stroke="#45475a"/>
+  <g transform="translate(76 0)">
+    <path d="M40 72 V28 L64 52 L88 28 V72" fill="none" stroke="#cba6f7" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M112 28 V72 H136 C160 72 168 60 168 50 C168 40 160 28 136 28 Z" fill="none" stroke="#f38ba8" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M192 28 L214 72 L236 28" fill="none" stroke="#a6e3a1" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
 </svg>
