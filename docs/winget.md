@@ -71,8 +71,12 @@ earlier). The `winget` job:
 1. checks that `KOMAC_TOKEN` is set, that soltys.mdv is in winget-pkgs and
    that release `v<version>` has `mdv-<version>-setup.exe`;
 2. builds Komac (pinned `KOMAC_VERSION` in ci.yml, cached between runs);
-3. runs `komac update soltys.mdv --version <v> --urls <release installer>
+3. runs `komac sync` so that your fork of winget-pkgs is level with
+   microsoft/winget-pkgs (Komac branches from upstream's latest commit, and
+   that failed with "does not have the correct permissions to execute
+   `CreateRef`" while the fork was behind);
+4. runs `komac update soltys.mdv --version <v> --urls <release installer>
    --submit`: the new manifests are the previous version's (descriptions,
    tags, license carry over) with the new installer, URL and hash;
-4. puts the pull request link in the run summary and keeps the manifests as
+5. puts the pull request link in the run summary and keeps the manifests as
    the artifact `winget-soltys.mdv-<version>`.

@@ -234,6 +234,13 @@ jobs:
       - name: Build Komac
         if: steps.cache.outputs.cache-hit != 'true'
         run: cargo install komac --version "$KOMAC_VERSION" --locked --no-default-features --features rustls
+      - name: Sync the winget-pkgs fork
+        # komac update branches from upstream's latest commit; a fork that is
+        # behind made that fail (CreateRef permissions) for 0.7.8.
+        env:
+          GITHUB_TOKEN: ${{ secrets.KOMAC_TOKEN }}
+          KOMAC_NO_UPDATE_NOTIFIER: 1
+        run: komac sync
       - name: Submit
         env:
           GITHUB_TOKEN: ${{ secrets.KOMAC_TOKEN }}
