@@ -251,12 +251,19 @@ jobs:
           # "|x64": the NSIS stub is 32-bit and installs to %LOCALAPPDATA%, so
           # Komac would guess x86; mdv.exe is x64 (winget's consistency check
           # flagged "Missing x64 installer" for 0.7.8).
+          # --skip-pr-check: Komac's check also finds closed PRs of the same
+          # version, and in CI it then exits 0 without submitting. So a re-run
+          # while a PR is still open makes a second PR: close the old one.
           komac update soltys.mdv --version "$VERSION" \
             --urls "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/mdv-$VERSION-setup.exe|x64" \
             --release-notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
-            --output build/winget --submit 2>&1 | tee komac.log
+            --output build/winget --submit --skip-pr-check 2>&1 | tee komac.log
           pr=$(grep -o 'https://github.com/microsoft/winget-pkgs/pull/[0-9]*' komac.log | tail -1 || true)
-          echo "winget pull request: ${pr:-see the log above}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$pr" ]; then
+            echo "::error::Komac made no winget pull request (see the log above)"
+            exit 1
+          fi
+          echo "winget pull request: $pr" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the manifests
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
