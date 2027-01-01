@@ -75,8 +75,9 @@ earlier). The `winget` job:
    microsoft/winget-pkgs (Komac branches from upstream's latest commit, and
    that failed with "does not have the correct permissions to execute
    `CreateRef`" while the fork was behind);
-4. runs `komac update soltys.mdv --version <v> --urls <release installer>
-   --submit`: the new manifests are the previous version's (descriptions,
+4. runs `komac update soltys.mdv --version <v> --urls "<release installer>|x64"
+   --submit` (the `|x64` tells Komac the architecture, which it would
+   otherwise guess as x86 from the 32-bit NSIS stub): the new manifests are the previous version's (descriptions,
    tags, license carry over) with the new installer, URL and hash;
 5. puts the pull request link in the run summary and keeps the manifests as
    the artifact `winget-soltys.mdv-<version>`.

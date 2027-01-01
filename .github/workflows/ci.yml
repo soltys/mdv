@@ -248,8 +248,11 @@ jobs:
           VERSION: ${{ needs.windows.outputs.version }}
         run: |
           set -o pipefail  # tee must not hide a komac failure
+          # "|x64": the NSIS stub is 32-bit and installs to %LOCALAPPDATA%, so
+          # Komac would guess x86; mdv.exe is x64 (winget's consistency check
+          # flagged "Missing x64 installer" for 0.7.8).
           komac update soltys.mdv --version "$VERSION" \
-            --urls "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/mdv-$VERSION-setup.exe" \
+            --urls "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/mdv-$VERSION-setup.exe|x64" \
             --release-notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
             --output build/winget --submit 2>&1 | tee komac.log
           pr=$(grep -o 'https://github.com/microsoft/winget-pkgs/pull/[0-9]*' komac.log | tail -1 || true)
