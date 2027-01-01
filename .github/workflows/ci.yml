@@ -240,6 +240,7 @@ jobs:
           KOMAC_NO_UPDATE_NOTIFIER: 1
           VERSION: ${{ needs.windows.outputs.version }}
         run: |
+          set -o pipefail  # tee must not hide a komac failure
           komac update soltys.mdv --version "$VERSION" \
             --urls "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/mdv-$VERSION-setup.exe" \
             --release-notes-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
